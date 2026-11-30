@@ -447,7 +447,7 @@ frappe.ui.form.on("Timesheet Detail", {
 });
 
 async function append_task_to_notes(frm, cdt, cdn) {
-	if (frm.doc.docstatus !== 0) return;
+	if (frm.doc.docstatus !== 0 || has_note_text(frm)) return;
 	const row = frappe.get_doc(cdt, cdn);
 	const task = row?.task;
 	if (!task) return;
@@ -455,15 +455,15 @@ async function append_task_to_notes(frm, cdt, cdn) {
 	let label = row.custom_project_task;
 	if (!label) {
 		const result = await frappe.db.get_value("Task", task, "subject");
-		if (frappe.get_doc(cdt, cdn)?.task !== task) return;
+		if (frappe.get_doc(cdt, cdn)?.task !== task || has_note_text(frm)) return;
 		label = result?.message?.subject || task;
 	}
 
-	const escaped_label = frappe.utils.escape_html(label);
-	const heading = `${escaped_label}:`;
-	const note = frm.doc.note || "";
-	if (note.includes(heading)) return;
-	await frm.set_value("note", `${note}<p>${heading} </p>`);
+	await frm.set_value("note", `<p>${frappe.utils.escape_html(label)}: </p>`);
+}
+
+function has_note_text(frm) {
+	return Boolean(strip_html(frm.doc.note || "").trim());
 }
 
 function update_row_week_of_month(frm, cdt, cdn) {
