@@ -48,7 +48,14 @@ function loadForm(allocationBalances = [], allocationRequest = null, dailyReques
 					: allocationBalances
 				: 0,
 	};
-	const context = { frappe, moment, __: (value) => value, document: {}, setTimeout };
+	const context = {
+		frappe,
+		moment,
+		__: (value) => value,
+		strip_html: (value) => String(value).replace(/<[^>]*>/g, ""),
+		document: {},
+		setTimeout,
+	};
 	vm.createContext(context);
 	vm.runInContext(
 		fs.readFileSync(path.join(__dirname, "../public/js/custom/timesheet.js"), "utf8"),
@@ -105,9 +112,9 @@ test("Timesheet hides report-only and unused fields on the form", async () => {
 	assert.equal(linksAreaHidden(), true);
 });
 
-test("selecting a task appends its subject to Notes once", async () => {
+test("selecting a task starts empty Notes with its subject", async () => {
 	const { handlers, rows, frm } = loadForm();
-	frm.doc.note = "<p>Existing note</p>";
+	frm.doc.note = "<div class=\"ql-editor read-mode\"><p><br></p></div>";
 	const row = {
 		doctype: "Timesheet Detail",
 		name: "task-note-row",
@@ -124,7 +131,29 @@ test("selecting a task appends its subject to Notes once", async () => {
 	await taskHandler.events.task(frm, row.doctype, row.name);
 	await taskHandler.events.task(frm, row.doctype, row.name);
 
-	assert.equal(frm.doc.note, "<p>Existing note</p><p>Design: </p>");
+	assert.equal(frm.doc.note, "<p>Design: </p>");
+});
+
+test("selecting a task leaves written Notes unchanged", async () => {
+	const { handlers, rows, frm } = loadForm();
+	const note = "<div class=\"ql-editor read-mode\"><p>Meeting Michael</p></div>";
+	frm.doc.note = note;
+	const row = {
+		doctype: "Timesheet Detail",
+		name: "task-note-written",
+		task: "TASK-1",
+		custom_project_task: "Design",
+	};
+	frm.doc.time_logs.push(row);
+	rows.set(row.name, row);
+	const taskHandler = handlers.find(
+		({ doctype, events }) =>
+			doctype === "Timesheet Detail" && String(events.task).includes("append_task_to_notes")
+	);
+
+	await taskHandler.events.task(frm, row.doctype, row.name);
+
+	assert.equal(frm.doc.note, note);
 });
 
 test("task Notes fallback uses the Task subject", async () => {
