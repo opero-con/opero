@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.6 — 2026-12-02
+
+### Changed
+
+- OCS employees are numbered `OCS_E.##` (OCS_E01) by company; other companies still follow Personnel Type, and a series chosen by hand is kept
+- The self-PR assignment comments once the other checks finish
+
+### Fixed
+
+- Selecting a timesheet task adds its heading to Notes only when Notes is empty, so it no longer lands below notes already written
+
 ## 0.3.5 — 2026-11-22
 
 ### Added
