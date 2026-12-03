@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.7 — 2026-12-03
+
+### Changed
+
+- The timesheet form follows the order people fill it in: Notes and Zoho sync status sit below Time Logs and the total; User, Sales Invoice and Salary Slip are hidden; Project Rate Factor shows only when the project allows more than one
+- The timesheet total is labelled Total and reads "5 of 7 hours on Thu 3 Dec", counting the person's other timesheets that day
+
+### Fixed
+
+- Personnel restricted to their own Employee can open their timesheets, projects and tasks when the Project Manager or a task budget row names someone else
+
 ## 0.3.6 — 2026-12-02
 
 ### Changed
