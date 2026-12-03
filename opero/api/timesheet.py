@@ -17,6 +17,25 @@ def get_total_spent_hours(employee, project):
 
 
 @frappe.whitelist()
+def get_other_hours_on_date(employee, work_date, timesheet_name=None):
+	"""Hours the employee logged on the date in other non-cancelled timesheets, as scheduling counts them."""
+	from frappe.utils import add_days, getdate
+
+	frappe.get_doc("Employee", employee).check_permission("read")
+	day = getdate(work_date)
+	rows = frappe.db.sql(
+		"""
+		SELECT SUM(tl.hours)
+		FROM `tabTimesheet` ts JOIN `tabTimesheet Detail` tl ON tl.parent = ts.name
+		WHERE ts.employee = %(employee)s AND ts.docstatus < 2 AND ts.name != %(name)s
+		  AND tl.from_time >= %(start)s AND tl.from_time < %(end)s
+		""",
+		{"employee": employee, "name": timesheet_name or "", "start": day, "end": add_days(day, 1)},
+	)
+	return float(rows[0][0] or 0)
+
+
+@frappe.whitelist()
 def get_allocation_balances(employee, project=None, time_logs=None, timesheet_name=None):
 	from frappe.utils import get_datetime
 

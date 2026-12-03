@@ -13,6 +13,9 @@ frappe.ui.form.on("Timesheet", {
 		frm.toggle_display("department", false);
 		frm.toggle_display("custom_total_spent_hours", false);
 		frm.toggle_display("custom_pm_name", false);
+		frm.toggle_display("user", false);
+		frm.toggle_display("sales_invoice", false);
+		frm.toggle_display("salary_slip", false);
 		frm.dashboard.links_area.hide();
 	},
 });
@@ -90,6 +93,7 @@ function set_child_link_query(frm) {
 function fetch_allowed_activity_types(frm, done) {
 	var project = (frm.doc.parent_project || "").trim();
 	frm.allowed_activity_types = [];
+	toggle_rate_factor(frm);
 	if (!project) {
 		if (typeof done === "function") {
 			done();
@@ -120,6 +124,7 @@ function fetch_allowed_activity_types(frm, done) {
 				i = i + 1;
 			}
 			frm.allowed_activity_types = unique;
+			toggle_rate_factor(frm);
 			if (typeof done === "function") {
 				done();
 			}
@@ -135,6 +140,11 @@ function fetch_allowed_activity_types(frm, done) {
 				indicator: "orange",
 			});
 		});
+}
+
+// A single allowed rate factor is filled in automatically, so only show the picker for a choice.
+function toggle_rate_factor(frm) {
+	frm.toggle_display("custom_pb_rate", (frm.allowed_activity_types || []).length > 1);
 }
 
 function value_is_allowed(value, allowed) {
@@ -214,6 +224,7 @@ frappe.ui.form.on("Timesheet", {
 
 	refresh: function (frm) {
 		set_child_link_query(frm);
+		toggle_rate_factor(frm);
 	},
 
 	parent_project: function (frm) {
@@ -545,4 +556,48 @@ frappe.ui.form.on("Timesheet", {
 	setup: set_personnel_project_query,
 	refresh: set_personnel_project_query,
 	employee: set_personnel_project_query,
+});
+
+const round_hours = (hours) => Math.round((hours || 0) * 100) / 100;
+
+async function get_other_hours_on_date(frm, work_date) {
+	const key = [frm.doc.employee, work_date, frm.doc.name].join("|");
+	if (frm._other_day_hours?.key !== key) {
+		const hours = frappe.xcall("opero.api.timesheet.get_other_hours_on_date", {
+			employee: frm.doc.employee,
+			work_date,
+			timesheet_name: frm.is_new() ? null : frm.doc.name,
+		}).catch((error) => {
+			frm._other_day_hours = null;
+			throw error;
+		});
+		frm._other_day_hours = { key, hours };
+	}
+	return frm._other_day_hours.hours;
+}
+
+// Show this sheet's hours against everything the person logged that day, on this form only.
+async function show_day_total(frm) {
+	const work_date = (frm.doc.time_logs || []).find((row) => row.from_time)?.from_time?.slice(0, 10);
+	const total = round_hours(frm.doc.total_hours);
+	let text = String(total);
+	if (work_date && frm.doc.employee) {
+		const other_hours = await get_other_hours_on_date(frm, work_date);
+		const day = moment(work_date).format("ddd D MMM");
+		text = other_hours
+			? __("{0} of {1} hours on {2}", [total, round_hours(total + other_hours), day])
+			: __("{0} hours on {1}", [total, day]);
+		if (total !== round_hours(frm.doc.total_hours)) return;
+	}
+	const display = frm.get_field("total_hours")?.disp_area;
+	if (display) display.textContent = text;
+}
+
+frappe.ui.form.on("Timesheet", {
+	refresh: show_day_total,
+	employee: show_day_total,
+	total_hours: show_day_total,
+});
+frappe.ui.form.on("Timesheet Detail", {
+	from_time: show_day_total,
 });
