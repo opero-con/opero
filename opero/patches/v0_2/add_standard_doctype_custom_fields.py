@@ -30,6 +30,7 @@ def execute():
 			"options": row.get("options"),
 			"reqd": row.get("reqd") or 0,
 			"read_only": row.get("read_only") or 0,
+			"ignore_user_permissions": row.get("ignore_user_permissions") or 0,
 			"hidden": row.get("hidden") or 0,
 			"no_copy": row.get("no_copy") or 0,
 			"allow_on_submit": row.get("allow_on_submit") or 0,
