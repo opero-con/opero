@@ -6,7 +6,12 @@ const vm = require("node:vm");
 const test = require("node:test");
 const moment = require(process.env.FRAPPE_MOMENT_PATH || "../../../frappe/node_modules/moment");
 
-function loadForm(allocationBalances = [], allocationRequest = null, dailyRequest = async () => []) {
+function loadForm(
+	allocationBalances = [],
+	allocationRequest = null,
+	dailyRequest = async () => [],
+	otherDayHours = async () => 0
+) {
 	const handlers = [];
 	const rows = new Map();
 	const dashboardSections = [];
@@ -42,6 +47,7 @@ function loadForm(allocationBalances = [], allocationRequest = null, dailyReques
 		},
 		xcall: async (method, args) =>
 			method === "opero.api.timesheet.preview_daily_times" ? dailyRequest(args) :
+			method === "opero.api.timesheet.get_other_hours_on_date" ? otherDayHours(args) :
 			method === "opero.api.timesheet.get_allocation_balances"
 				? allocationRequest
 					? allocationRequest()
@@ -51,7 +57,7 @@ function loadForm(allocationBalances = [], allocationRequest = null, dailyReques
 	const context = {
 		frappe,
 		moment,
-		__: (value) => value,
+		__: (value, args = []) => value.replace(/\{(\d+)\}/g, (_, index) => args[index]),
 		strip_html: (value) => String(value).replace(/<[^>]*>/g, ""),
 		document: {},
 		setTimeout,
@@ -63,6 +69,7 @@ function loadForm(allocationBalances = [], allocationRequest = null, dailyReques
 	);
 	const buttons = new Map();
 	const hiddenFields = new Set();
+	const displays = {};
 	const frm = {
 		doc: { docstatus: 0, time_logs: [] },
 		dashboard: {
@@ -79,8 +86,10 @@ function loadForm(allocationBalances = [], allocationRequest = null, dailyReques
 			return row;
 		},
 		toggle_display: (fieldname, show) => {
-			if (!show) hiddenFields.add(fieldname);
+			if (show) hiddenFields.delete(fieldname);
+			else hiddenFields.add(fieldname);
 		},
+		get_field: (fieldname) => ({ disp_area: (displays[fieldname] ??= { textContent: "" }) }),
 		set_query() {},
 		refresh_field() {},
 		dirty() {},
@@ -95,6 +104,7 @@ function loadForm(allocationBalances = [], allocationRequest = null, dailyReques
 		frm,
 		buttons,
 		hiddenFields,
+		displays,
 		dashboardSections,
 		linksAreaHidden: () => linksAreaHidden,
 	};
@@ -109,6 +119,9 @@ test("Timesheet hides report-only and unused fields on the form", async () => {
 	assert.equal(hiddenFields.has("department"), true);
 	assert.equal(hiddenFields.has("custom_total_spent_hours"), true);
 	assert.equal(hiddenFields.has("custom_pm_name"), true);
+	assert.equal(hiddenFields.has("user"), true);
+	assert.equal(hiddenFields.has("sales_invoice"), true);
+	assert.equal(hiddenFields.has("salary_slip"), true);
 	assert.equal(linksAreaHidden(), true);
 });
 
@@ -404,4 +417,47 @@ test("Project choices follow the selected personnel and customer", async () => {
 	assert.equal(query().filters.customer, "CUSTOMER-1");
 	frm.doc.employee = "EMP-2";
 	assert.equal(query().filters.employee, "EMP-2");
+});
+
+test("Rate Factor shows only when the project allows a choice", async () => {
+	const { handlers, frm, hiddenFields } = loadForm();
+	const handler = handlers.find(
+		({ doctype, events }) => doctype === "Timesheet" && events.custom_pb_rate
+	);
+
+	frm.allowed_activity_types = ["Standard"];
+	handler.events.refresh(frm);
+	assert.equal(hiddenFields.has("custom_pb_rate"), true);
+
+	frm.allowed_activity_types = ["Standard", "Senior"];
+	handler.events.refresh(frm);
+	assert.equal(hiddenFields.has("custom_pb_rate"), false);
+});
+
+async function dayTotal(otherHours, doc) {
+	const { handlers, frm, displays } = loadForm([], null, async () => [], async () => otherHours);
+	Object.assign(frm.doc, doc);
+	const handler = handlers.find(
+		({ doctype, events }) => doctype === "Timesheet" && events.total_hours
+	);
+	await handler.events.total_hours(frm);
+	return displays.total_hours.textContent;
+}
+
+const workedOn3Dec = {
+	employee: "EMP-1",
+	total_hours: 4.999999,
+	time_logs: [{ from_time: "2026-12-03 09:00:00", hours: 5 }],
+};
+
+test("day total compares this sheet with all hours logged that day", async () => {
+	assert.equal(await dayTotal(2, workedOn3Dec), "5 of 7 hours on Thu 3 Dec");
+});
+
+test("day total names only the date when this is the day's only sheet", async () => {
+	assert.equal(await dayTotal(0, workedOn3Dec), "5 hours on Thu 3 Dec");
+});
+
+test("day total shows the bare hours before a work date is picked", async () => {
+	assert.equal(await dayTotal(2, { employee: "EMP-1", total_hours: 5, time_logs: [] }), "5");
 });
