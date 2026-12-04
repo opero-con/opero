@@ -31,7 +31,8 @@ def newsletter_permission_query(user=None):
 	return mailing_permission_query(user, "Newsletter")
 
 
-def mailing_has_permission(doc, ptype=None, user=None):
-	if is_publication_editor(user) and not has_explicit_permission(doc.doctype, ptype or "read", user):
-		return False
-	return None
+def mailing_has_permission(doc, ptype=None, user=None) -> bool:
+	# Return True, not None, to leave the decision to role permissions: Frappe v16 treats None as a denial.
+	return not (
+		is_publication_editor(user) and not has_explicit_permission(doc.doctype, ptype or "read", user)
+	)

@@ -124,17 +124,17 @@ def communication_permission_query(user=None) -> str | None:
 	return None
 
 
-def communication_has_permission(doc, ptype=None, user=None) -> bool | None:
+def communication_has_permission(doc, ptype=None, user=None) -> bool:
+	# Return True, not None, to leave the decision to role permissions: Frappe v16 treats None as a denial.
 	user = user or frappe.session.user
 	roles = set(frappe.get_roles(user))
 	if roles & {"System Manager", "Inbox User"}:
-		return None
+		return True
 	if "Website Manager" not in roles:
-		if is_publication_editor(user) and not has_explicit_permission(
-			"Communication", ptype or "read", user
-		):
-			return False
-		return None
+		return not (
+			is_publication_editor(user)
+			and not has_explicit_permission("Communication", ptype or "read", user)
+		)
 	is_website = cstr(getattr(doc, "custom_source", None)) == SOURCE_WEBSITE
 	if ptype in (None, "read", "write", "print", "email"):
 		return is_website
