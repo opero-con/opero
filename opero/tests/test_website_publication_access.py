@@ -174,20 +174,43 @@ class TestWebsitePublicationAccess(FrappeTestCase):
 
 		frappe.set_user("Administrator")
 		self.user.role_profile_name = ""
+		self.user.set("role_profiles", [])  # v16 re-applies profile roles on save
 		self.user.add_roles("Newsletter Manager")
 		frappe.set_user(self.user.name)
 		self.assertIsNone(mailing_permission_query())
 		self.assertTrue(frappe.has_permission("Email Group", "read"))
 		self.assertTrue(frappe.has_permission("Email Group Member", "read"))
+		for doctype in ("Email Group", "Email Group Member", "Newsletter"):
+			doc = frappe.get_doc({"doctype": doctype})
+			self.assertTrue(frappe.has_permission(doctype, "read", doc=doc), doctype)
 
 	def test_explicit_inbox_permissions_are_respected(self):
 		from opero.opero_site.enquiry import communication_permission_query
 
 		frappe.set_user("Administrator")
 		self.user.role_profile_name = ""
+		self.user.set("role_profiles", [])  # v16 re-applies profile roles on save
 		self.user.add_roles("Inbox User")
 		frappe.set_user(self.user.name)
 		self.assertIsNone(communication_permission_query())
+		communication = frappe.get_doc(
+			{"doctype": "Communication", "subject": "Shared inbox email", "owner": "Administrator"}
+		)
+		self.assertTrue(frappe.has_permission("Communication", "read", doc=communication))
+
+	def test_system_manager_can_open_communications_and_email_groups(self):
+		frappe.set_user("Administrator")
+		self.user.role_profile_name = ""
+		self.user.set("role_profiles", [])  # v16 re-applies profile roles on save
+		self.user.add_roles("System Manager")
+		frappe.set_user(self.user.name)
+		communication = frappe.get_doc(
+			{"doctype": "Communication", "subject": "Shared inbox email", "owner": "Administrator"}
+		)
+		self.assertTrue(frappe.has_permission("Communication", "read", doc=communication))
+		# Email Group is readable by All; Email Group Member and Newsletter need Newsletter Manager.
+		email_group = frappe.get_doc({"doctype": "Email Group"})
+		self.assertTrue(frappe.has_permission("Email Group", "read", doc=email_group))
 
 	def test_publication_write_permission_authorizes_deploy_without_role_name(self):
 		with patch("opero.opero_site.publish.frappe.get_roles", return_value=[]):
