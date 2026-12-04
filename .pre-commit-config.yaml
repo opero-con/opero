@@ -1,4 +1,4 @@
-exclude: 'node_modules|.git'
+exclude: '(^|/)(node_modules|\.git)/'
 default_stages: [pre-commit]
 fail_fast: false
 
@@ -16,6 +16,12 @@ repos:
       - id: check-toml
       - id: check-yaml
       - id: debug-statements
+
+  # Blocks secrets and real IBANs before they are committed; rules in .gitleaks.toml.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0
+    hooks:
+      - id: gitleaks
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.8.1

@@ -70,6 +70,7 @@ git branch -d feat/my-feature
 
 - Never push directly to `main`
 - Never commit secrets or `.env` files
+- Never commit real bank or payment data (API responses, statements, IBANs, names, amounts). Use made-up data and the example IBANs in `.gitleaks.toml`. The gitleaks pre-commit hook and the `secrets` CI job enforce this; see `AGENTS.md`.
 
 ## Versioning
 

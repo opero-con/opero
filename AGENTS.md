@@ -82,6 +82,17 @@ Opero Site DocTypes load and publish Markdown in `opero-con/opero-content`. Set 
 
 ---
 
+## Secrets and Bank Data
+
+This repository is public. Anything pushed, even to a branch, should be treated as published.
+
+- Never commit tokens, keys, passwords, `site_config.json` values, or `.env` files. Credentials live in Password fields or site config on the site.
+- Never commit real bank or payment data: no real Wise (or other provider) API responses, statements, exports, IBANs, account numbers, counterparty names, or amounts. Tests and docs use made-up data and the example IBANs allowed in `.gitleaks.toml`.
+- gitleaks enforces this with `.gitleaks.toml`: the pre-commit hook blocks the commit, and the `secrets` CI job scans the full history. GitHub secret scanning and push protection are on for the repository.
+- Never bypass the checks (`--no-verify`, allowlisting a real value). If a real value is committed, stop and tell the repo owner before pushing; once pushed, treat the credential as exposed and rotate it.
+
+---
+
 ## Commit Style
 
 ```
