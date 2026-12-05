@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.9 — 2026-12-05
+
+### Added
+
+- Hours budgets are enforced (phase 1 of ADR-0018): an allocation that would take a person past their task budget is refused, with how much is left. Amendments that lower hours still submit, and a zero-hour budget row no longer accepts allocations
+- Each project has a Budget Unit (Hours or Days), set with a toggle on the Project. Days use the HR Settings standard working hours
+
+### Changed
+
+- The Task shows one Time Budget table: people by month, with Personnel, Budget, Allocated and Overrun frozen (Overrun only when someone is over). A "+" beside each person opens Allocate a month, Distribute remaining, Revise budget and Remove from budget; a "+" in the Total cell adds a person. The table opens in the project's unit, with a switch to the other
+- Distribute remaining counts submitted allocations only, fills only months with nothing submitted, starts at this month unless past months are included, warns about drafts, and can submit the allocations or save them as drafts
+- "Committed" reads Allocated. Total Allocated shows its unit and sits with Logged Hours, First Log Date and Last Log Date in the Task's Actual section; Total Allocated Days is removed and the log labels drop "(via Timesheet)"
+- Task Expected Start and End are edited and stored as whole days
+
+### Fixed
+
+- The Project page no longer crashes on new installs: the Travel Request fields it reads are created
+- The Project form no longer resets the hidden Total Project Allocated Hours to 0 on every refresh
+- On sites where the Time Budget table landed in the Total Allocated column, it moves back above the Actual section
+- Timesheets without a customer are logged in their company's currency, so those on another entity's project (Nicola Greene Consulting, USD) no longer need a KES to USD rate to submit. Existing drafts are moved to their company's currency
+
 ## 0.3.8 — 2026-12-05
 
 ### Fixed
