@@ -70,13 +70,45 @@ class TestTaskBudget(FrappeTestCase):
 		self._submit(12)
 		self.assertEqual(self._row(), (20, 12, 0))
 
-	def test_overrun_keeps_the_budget_and_records_the_excess(self):
+	def test_allocation_past_the_budget_is_refused(self):
 		self._budget(20)
 		self._submit(12)
-		frappe.clear_messages()
-		self._submit(10, month="Mar")
-		self.assertEqual(self._row(), (20, 22, 2))
-		self.assertIn("overrun of 2h", " ".join(message["message"] for message in frappe.get_message_log()))
+		with self.assertRaisesRegex(frappe.ValidationError, "so 8h is left"):
+			self._submit(10, month="Mar")
+		self.assertEqual(self._row(), (20, 12, 0))
+
+	def test_allocation_up_to_the_budget_submits(self):
+		self._budget(20)
+		self._submit(12)
+		self._submit(8, month="Mar")
+		self.assertEqual(self._row(), (20, 20, 0))
+
+	def _lower_budget(self, hours):
+		frappe.db.set_value("Task Time Allocation", {"parent": self.task}, "hours", hours)
+		task_allocation.update_budget_usage(self.task, self.employee)
+
+	def _amend(self, allocation, hours):
+		allocation.reload()
+		allocation.cancel()
+		amended = frappe.copy_doc(allocation)
+		amended.update({"amended_from": allocation.name, "hours": hours, "docstatus": 0})
+		amended.insert()
+		amended.submit()
+		return amended
+
+	def test_amendment_can_reduce_an_existing_overrun(self):
+		self._budget(20)
+		allocation = self._submit(12)
+		self._lower_budget(10)
+		self._amend(allocation, 11)
+		self.assertEqual(self._row(), (10, 11, 1))
+
+	def test_amendment_cannot_grow_an_existing_overrun(self):
+		self._budget(20)
+		allocation = self._submit(12)
+		self._lower_budget(10)
+		with self.assertRaisesRegex(frappe.ValidationError, "so 10h is left"):
+			self._amend(allocation, 13)
 
 	def test_submit_without_budget_row_is_refused(self):
 		draft = frappe.get_doc(
@@ -93,17 +125,17 @@ class TestTaskBudget(FrappeTestCase):
 			draft.submit()
 		self.assertIsNone(self._row())
 
-	def test_zero_budget_row_allows_an_overrun(self):
+	def test_zero_budget_row_refuses_allocations(self):
 		self._budget(0)
-		self._submit(8)
-		self.assertEqual(self._row(), (0, 8, 8))
+		with self.assertRaises(frappe.ValidationError):
+			self._submit(8)
 
 	def test_cancelling_clears_the_overrun(self):
 		self._budget(20)
-		self._submit(12)
-		second = self._submit(10, month="Mar")
-		second.cancel()
-		self.assertEqual(self._row(), (20, 12, 0))
+		allocation = self._submit(12)
+		self._lower_budget(10)
+		allocation.cancel()
+		self.assertEqual(self._row(), (10, 0, 0))
 
 	def test_task_budget_edits_recalculate_the_overrun(self):
 		self._budget(20)
