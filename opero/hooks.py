@@ -84,7 +84,7 @@ doctype_js = {
 	"Project": "public/js/custom/project.js",
 	"Project Budget": "public/js/custom/project_budget.js",
 	"Project Time Allocation": "public/js/custom/project_time_allocation.js",
-	"Task": "public/js/custom/task.js",
+	"Task": ["public/js/custom/task.js", "public/js/custom/task_time_budget.js"],
 	"Task Time Distribution": "public/js/custom/task_time_distribution.js",
 	"Timesheet": "public/js/custom/timesheet.js",
 	"Travel Request": "public/js/custom/travel_request.js",

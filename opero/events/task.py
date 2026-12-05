@@ -51,9 +51,9 @@ def _keep_expected_dates_whole_days(doc):
 
 def _validate_one_budget_row_per_person(doc):
 	people = set()
-	for row in doc.get("custom_time_allocation") or []:
+	for row in doc.get("custom_budget") or []:
 		if row.personnel in people:
-			frappe.throw(_("{0} has more than one Hours Budget row.").format(row.personnel))
+			frappe.throw(_("{0} has more than one Time Budget row.").format(row.personnel))
 		people.add(row.personnel)
 
 
@@ -62,7 +62,7 @@ def _sync_budget_days(doc):
 	standard_hours = flt(frappe.db.get_single_value("HR Settings", "standard_working_hours"))
 	if not standard_hours:
 		return
-	for row in doc.get("custom_time_allocation") or []:
+	for row in doc.get("custom_budget") or []:
 		row.days = flt(flt(row.hours) / standard_hours, 2)
 
 
@@ -71,7 +71,7 @@ def _update_budget_usage(doc):
 	if doc.is_new():
 		return
 	usage = get_budget_usage(doc.name)
-	rows = {row.personnel: row for row in doc.get("custom_time_allocation") or []}
+	rows = {row.personnel: row for row in doc.get("custom_budget") or []}
 	missing = [
 		row.personnel_name or employee
 		for employee, row in usage.items()
@@ -79,7 +79,7 @@ def _update_budget_usage(doc):
 	]
 	if missing:
 		frappe.throw(
-			_("Keep the Hours Budget rows of people with submitted allocations: {0}").format(
+			_("Keep the Time Budget rows of people with submitted allocations: {0}").format(
 				", ".join(missing)
 			),
 			title=_("Budget row needed"),

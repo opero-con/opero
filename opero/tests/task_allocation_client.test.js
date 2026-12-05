@@ -177,7 +177,7 @@ test("unknown capacity and missing budgets remain explicit without hiding monthl
 		task_subject: "<script>",
 	});
 	await form.events.employee(form.frm);
-	assert.match(form.html(), /No Hours Budget/);
+	assert.match(form.html(), /No Time Budget/);
 	assert.doesNotMatch(form.html(), /Monthly capacity is unknown/);
 	const monthly_row = form.html().match(/<tr><td>All - Oct 2026.*?<\/tr>/s)[0];
 	assert.equal((monthly_row.match(/>—<\/td>/g) || []).length, 2);

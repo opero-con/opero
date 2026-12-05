@@ -1030,7 +1030,7 @@
   "module": "Opero",
   "property": "label",
   "property_type": "Data",
-  "value": "Last Log Date (via Timesheet)",
+  "value": "Last Log Date",
   "default_value": null,
   "doctype": "Property Setter"
  },
@@ -1045,7 +1045,7 @@
   "module": "Opero",
   "property": "label",
   "property_type": "Data",
-  "value": "First Log Date (via Timesheet)",
+  "value": "First Log Date",
   "default_value": null,
   "doctype": "Property Setter"
  },
@@ -1060,7 +1060,7 @@
   "module": "Opero",
   "property": "label",
   "property_type": "Data",
-  "value": "Logged Hours (via Timesheet)",
+  "value": "Logged Hours",
   "default_value": null,
   "doctype": "Property Setter"
  },

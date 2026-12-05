@@ -6,6 +6,10 @@ frappe.ui.form.on("Project", {
 	refresh(frm) {
 		calculate_total_hours(frm);
 		opero.project.render_hours_summary(frm);
+		opero.project.render_budget_unit(frm);
+	},
+	custom_budget_unit(frm) {
+		opero.project.render_budget_unit(frm);
 	},
 	custom_time_allocation_add(frm, cdt, cdn) {
 		let row = locals[cdt][cdn];
@@ -85,7 +89,11 @@ opero.project.render_hours_summary = function (frm) {
 	const fmt = (n) => format_number(n, null, 2);
 	const label =
 		`${__("Used")} <strong>${fmt(used)}</strong>` +
-		` <span class="${over ? "text-danger" : "text-muted"}">(${format_number(ratio, null, 1)}%)</span>` +
+		` <span class="${over ? "text-danger" : "text-muted"}">(${format_number(
+			ratio,
+			null,
+			1
+		)}%)</span>` +
 		` <span class="text-muted">·</span> ` +
 		`${__("Allocated")} <strong>${fmt(allocated)}</strong>`;
 
@@ -110,4 +118,25 @@ opero.project.render_hours_summary = function (frm) {
 			<div class="opero-hours-summary__meta">${label}</div>
 		</div>
 	`);
+};
+
+// Budget Unit is stored in its Select field and edited with Hours | Days pills, as on the Task's Time Budget.
+opero.project.render_budget_unit = function (frm) {
+	const field = frm.get_field("custom_budget_unit");
+	if (!field) return;
+	const input = field.$wrapper.find(".control-input-wrapper");
+	input.hide().siblings(".opero-budget-unit").remove();
+	const disabled = field.get_status() !== "Write";
+	frappe.ui
+		.tab_buttons({
+			label: __("Budget Unit"),
+			css_class: "opero-budget-unit",
+			value: frm.doc.custom_budget_unit || "Hours",
+			options: [
+				{ label: __("Hours"), value: "Hours", disabled },
+				{ label: __("Days"), value: "Days", disabled },
+			],
+			on_change: (unit) => frm.set_value("custom_budget_unit", unit),
+		})
+		.insertAfter(input);
 };

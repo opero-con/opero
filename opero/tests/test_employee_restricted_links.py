@@ -51,7 +51,7 @@ class TestEmployeeRestrictedLinks(FrappeTestCase):
 		task = frappe.get_doc(
 			{
 				"doctype": "Task",
-				"custom_time_allocation": [
+				"custom_budget": [
 					{"personnel": "EMP-OWN", "hours": 10},
 					{"personnel": "EMP-COLLEAGUE", "hours": 20},
 				],
