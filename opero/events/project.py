@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import frappe
+from frappe.utils import flt
 
 PM_FIELDS = ("custom_project_manager", "custom_pm_name", "custom_pm_email")
 
@@ -70,3 +71,13 @@ def sync_project_manager(project: str):
 			frappe.db.set_value(
 				doctype, {project_field: project, "docstatus": 0}, values, update_modified=False
 			)
+
+
+@frappe.whitelist()
+def get_budget_unit(project: str | None) -> frappe._dict:
+	"""The unit the project's Time Budgets open in, and the working day that turns hours into days."""
+	unit = project and frappe.db.get_value("Project", project, "custom_budget_unit")
+	return frappe._dict(
+		unit=unit or "Hours",
+		hours_per_day=flt(frappe.db.get_single_value("HR Settings", "standard_working_hours")),
+	)

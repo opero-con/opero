@@ -5,7 +5,16 @@ import frappe
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_months, escape_html, flt, get_first_day, get_last_day, get_link_to_form
+from frappe.utils import (
+	add_months,
+	escape_html,
+	flt,
+	get_first_day,
+	get_last_day,
+	get_link_to_form,
+	getdate,
+	today,
+)
 
 from opero.opero.report.weekly_hours.weekly_hours import WeeklyHours
 
@@ -74,7 +83,7 @@ class TaskAllocation(Document):
 	def validate_budget_row(self):
 		if not get_budget(self.task, self.employee):
 			frappe.throw(
-				_("No Hours Budget for {0} on task {1}.").format(
+				_("No Time Budget for {0} on task {1}.").format(
 					frappe.bold(self.personnel_name or self.employee),
 					get_link_to_form(
 						"Task",
@@ -134,7 +143,7 @@ def update_allocated_totals(task):
 	"""Recompute the task's and its project's allocated hours from Task Allocation."""
 	project = frappe.db.get_value("Task", task, "project")
 	frappe.db.set_value(
-		"Task", task, "custom_total_hours", get_allocated_hours(task=task), update_modified=False
+		"Task", task, "custom_total_allocated", get_allocated_hours(task=task), update_modified=False
 	)
 	if project:
 		update_project_allocated_hours(project)
@@ -159,7 +168,7 @@ def get_allocated_hours(**filters):
 
 
 def get_budget(task, employee):
-	"""The employee's Hours Budget row on the task, or None."""
+	"""The employee's Time Budget row on the task, or None."""
 	rows = frappe.get_all(
 		"Task Time Allocation",
 		filters={"parent": task, "parenttype": "Task", "personnel": employee},
@@ -167,7 +176,7 @@ def get_budget(task, employee):
 		order_by="idx",
 	)
 	if len(rows) > 1:
-		frappe.throw(_("Task {0} has more than one Hours Budget row for {1}.").format(task, employee))
+		frappe.throw(_("Task {0} has more than one Time Budget row for {1}.").format(task, employee))
 	if not rows:
 		return None
 	rows[0].hours = flt(rows[0].hours)
@@ -211,7 +220,7 @@ def update_budget_usage(task, employee):
 			"doctype": "Task Time Allocation",
 			"parent": task,
 			"parenttype": "Task",
-			"parentfield": "custom_time_allocation",
+			"parentfield": "custom_budget",
 			"idx": frappe.db.count("Task Time Allocation", {"parent": task, "parenttype": "Task"}) + 1,
 			"personnel": employee,
 			"hours": 0,
@@ -299,38 +308,69 @@ def get_months(start, end):
 	return months
 
 
-def get_distribution(task, employee):
-	"""Spread the employee's unplanned task budget across the task's months by working time."""
-	budget = get_budget(task, employee)
-	if not budget:
-		frappe.throw(_("No Hours Budget for {0} on this task.").format(employee))
-	months = get_months(*frappe.db.get_value("Task", task, ["exp_start_date", "exp_end_date"]))
-	if not months:
+def get_distribution(task, employee, include_past=False):
+	"""Spread the unallocated budget over task months with no submitted allocation, from this month unless asked."""
+	remaining = get_unallocated_hours(task, employee)
+	this_month = get_first_day(today())
+	task_months = get_months(*frappe.db.get_value("Task", task, ["exp_start_date", "exp_end_date"]))
+	if not task_months:
 		frappe.throw(_("Set the task's From and To dates before distributing."))
-	planned = frappe.get_all(
-		"Task Allocation",
-		filters={"task": task, "employee": employee, "docstatus": ("<", 2)},
-		fields=[{"SUM": "hours", "as": "hours"}],
-	)
-	remaining = budget.hours - flt(planned[0].hours if planned else 0)
-	if remaining <= HOURS_TOLERANCE:
-		frappe.throw(
-			_(
-				"Nothing left to distribute: submitted and draft allocations already use the {0}h budget."
-			).format(f"{budget.hours:g}")
-		)
-	weights = [get_available_hours(employee, month) for month in months]
+	months = task_months if include_past else [month for month in task_months if month >= this_month]
+	allocated = get_allocated_hours_by_month(task, employee)
+	open_months = [month for month in months if not allocated.get(month)]
+	weights = [get_available_hours(employee, month) for month in open_months]
 	evenly = None in weights or not sum(weights)
 	if evenly:
-		weights = [1] * len(months)
+		weights = [1] * len(open_months)
+	shares = dict(zip(open_months, spread_hours(remaining, weights), strict=True)) if open_months else {}
 	return {
 		"remaining": remaining,
 		"evenly": evenly,
+		"drafts": frappe.get_all(
+			"Task Allocation",
+			filters={"task": task, "employee": employee, "docstatus": 0},
+			fields=["name", "month", "year", "hours"],
+			order_by="month_start",
+		),
 		"months": [
-			{**get_month_fields(month), "month_start": str(month), "hours": hours}
-			for month, hours in zip(months, spread_hours(remaining, weights), strict=True)
+			{
+				**get_month_fields(month),
+				"month_start": str(month),
+				"allocated": allocated.get(month, 0),
+				"hours": shares.get(month, 0),
+			}
+			for month in months
 		],
 	}
+
+
+def get_unallocated_hours(task, employee):
+	"""The person's task budget less their submitted allocations; refuses when none is left.
+
+	Drafts are not counted, as on the Time Budget table; submitting checks them against the budget.
+	"""
+	budget = get_budget(task, employee)
+	if not budget:
+		frappe.throw(_("No Time Budget for {0} on this task.").format(employee))
+	remaining = budget.hours - sum(get_allocated_hours_by_month(task, employee).values())
+	if remaining <= HOURS_TOLERANCE:
+		frappe.throw(
+			_("Nothing left to distribute: submitted allocations already use the {0}h budget.").format(
+				f"{budget.hours:g}"
+			)
+		)
+	return remaining
+
+
+def get_allocated_hours_by_month(task, employee):
+	"""Submitted allocation hours per month start."""
+	rows = frappe.get_all(
+		"Task Allocation",
+		filters={"task": task, "employee": employee, "docstatus": 1},
+		fields=["month_start", {"SUM": "hours", "as": "hours"}],
+		group_by="month_start",
+	)
+	return {getdate(row.month_start): flt(row.hours) for row in rows}
 
 
 def spread_hours(total, weights):
@@ -340,12 +380,19 @@ def spread_hours(total, weights):
 	return [*shares, max(round(total - sum(shares), 2), 0)]
 
 
-def create_distribution(task, employee, rows):
-	"""Create one draft allocation per month with hours and return their names."""
+def create_distribution(task, employee, rows, submit=False):
+	"""Create one allocation per month with hours, submitted or left as drafts, and return their names."""
+	rows = [row for row in rows if flt(row.get("hours")) > 0]
+	remaining = get_unallocated_hours(task, employee)
+	total = sum(flt(row["hours"]) for row in rows)
+	if total > remaining + HOURS_TOLERANCE:
+		frappe.throw(
+			_("These months add up to {0}h, but only {1}h of the budget is left to allocate.").format(
+				f"{total:g}", f"{remaining:g}"
+			)
+		)
 	names = []
 	for row in rows:
-		if flt(row.get("hours")) <= 0:
-			continue
 		doc = frappe.get_doc(
 			{
 				"doctype": "Task Allocation",
@@ -356,7 +403,10 @@ def create_distribution(task, employee, rows):
 				"hours": flt(row["hours"]),
 			}
 		)
-		names.append(doc.insert().name)
+		doc.insert()
+		if submit:
+			doc.submit()
+		names.append(doc.name)
 	return names
 
 

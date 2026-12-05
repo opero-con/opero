@@ -8,6 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import flt
 
 from opero.events import task as task_events
+from opero.events.project import get_budget_unit
 from opero.opero.doctype.task_allocation import task_allocation
 from opero.patches.v0_4 import copy_task_time_distribution_to_task_allocation as copy_patch
 from opero.patches.v0_4 import set_task_budgets_from_allocations as budget_patch
@@ -35,7 +36,7 @@ class TestTaskBudget(FrappeTestCase):
 			"Task Time Allocation",
 			parent=self.task,
 			parenttype="Task",
-			parentfield="custom_time_allocation",
+			parentfield="custom_budget",
 			personnel=employee or self.employee,
 			hours=hours,
 		)
@@ -142,19 +143,31 @@ class TestTaskBudget(FrappeTestCase):
 		self._submit(12)
 
 		def set_budget(hours):
-			return lambda task: setattr(task.custom_time_allocation[0], "hours", hours)
+			return lambda task: setattr(task.custom_budget[0], "hours", hours)
 
 		lowered = self._save_task(set_budget(10))
-		self.assertEqual(lowered.custom_time_allocation[0].overrun, 2)
+		self.assertEqual(lowered.custom_budget[0].overrun, 2)
 		raised = self._save_task(set_budget(30))
-		row = raised.custom_time_allocation[0]
+		row = raised.custom_budget[0]
 		self.assertEqual((row.committed, row.overrun), (12, 0))
 
 	def test_rows_of_people_with_allocations_cannot_be_removed(self):
 		self._budget(20)
 		self._submit(12)
 		with self.assertRaises(frappe.ValidationError):
-			self._save_task(lambda task: task.set("custom_time_allocation", []))
+			self._save_task(lambda task: task.set("custom_budget", []))
+
+	def test_budget_rows_are_edited_in_the_time_budget_table(self):
+		field = frappe.get_meta("Task").get_field("custom_budget")
+		self.assertEqual(
+			(field.label, field.options, field.hidden), ("Time Budget", "Task Time Allocation", 1)
+		)
+
+	def test_task_keeps_one_allocated_total(self):
+		meta = frappe.get_meta("Task")
+		self.assertEqual(meta.get_field("custom_total_allocated").label, "Total Allocated")
+		self.assertIsNone(meta.get_field("custom_total_days"))
+		self.assertIsNone(meta.get_field("custom_total_hours"))
 
 	def test_task_expected_dates_keep_only_the_day(self):
 		def set_dates(task):
@@ -173,7 +186,21 @@ class TestTaskBudget(FrappeTestCase):
 		self.addCleanup(frappe.db.set_single_value, "HR Settings", "standard_working_hours", standard_hours)
 		self._budget(21)
 		task = self._save_task(lambda task: None)
-		self.assertEqual(task.custom_time_allocation[0].days, 3)
+		self.assertEqual(task.custom_budget[0].days, 3)
+
+	def test_budget_unit_comes_from_the_project(self):
+		standard_hours = frappe.db.get_single_value("HR Settings", "standard_working_hours")
+		frappe.db.set_single_value("HR Settings", "standard_working_hours", 7)
+		self.addCleanup(frappe.db.set_single_value, "HR Settings", "standard_working_hours", standard_hours)
+		frappe.db.set_value("Project", self.project, "custom_budget_unit", "Days")
+		self.assertEqual(get_budget_unit(self.project), {"unit": "Days", "hours_per_day": 7})
+
+	def test_budget_unit_defaults_to_hours_at_the_standard_day(self):
+		standard_hours = frappe.db.get_single_value("HR Settings", "standard_working_hours")
+		frappe.db.set_single_value("HR Settings", "standard_working_hours", 7)
+		self.addCleanup(frappe.db.set_single_value, "HR Settings", "standard_working_hours", standard_hours)
+		self.assertEqual(get_budget_unit(self.project), {"unit": "Hours", "hours_per_day": 7})
+		self.assertEqual(get_budget_unit(None), {"unit": "Hours", "hours_per_day": 7})
 
 	def test_spread_hours_rounds_to_half_hours(self):
 		self.assertEqual(task_allocation.spread_hours(10, [1, 1, 1]), [3.5, 3.5, 3.0])
@@ -182,10 +209,14 @@ class TestTaskBudget(FrappeTestCase):
 	def _date_task(self):
 		frappe.db.set_value("Task", self.task, {"exp_start_date": "2026-01-15", "exp_end_date": "2026-03-10"})
 
-	def test_distribution_spreads_unplanned_budget_evenly_without_holiday_list(self):
+	def _distribution(self, today="2026-01-10", include_past=False):
+		with patch.object(task_allocation, "today", return_value=today):
+			return task_allocation.get_distribution(self.task, self.employee, include_past=include_past)
+
+	def test_distribution_fills_only_months_with_nothing_submitted(self):
 		self._date_task()
 		self._budget(20)
-		self._submit(2)
+		self._submit(2, month="Jan")
 		frappe.get_doc(
 			dict(
 				doctype="Task Allocation",
@@ -196,32 +227,66 @@ class TestTaskBudget(FrappeTestCase):
 				hours=3,
 			)
 		).insert()
-		plan = task_allocation.get_distribution(self.task, self.employee)
-		self.assertEqual((plan["remaining"], plan["evenly"]), (15, True))
+		plan = self._distribution()
+		self.assertEqual((plan["remaining"], plan["evenly"]), (18, True))
+		self.assertEqual([(draft.month, draft.hours) for draft in plan["drafts"]], [("Mar", 3.0)])
 		self.assertEqual(
-			[(row["month"], row["year"], row["hours"]) for row in plan["months"]],
-			[("Jan", "2026", 5.0), ("Feb", "2026", 5.0), ("Mar", "2026", 5.0)],
+			[(row["month"], row["allocated"], row["hours"]) for row in plan["months"]],
+			[("Jan", 2.0, 0), ("Feb", 0, 9.0), ("Mar", 0, 9.0)],
 		)
+
+	def test_distribution_skips_past_months(self):
+		self._date_task()
+		self._budget(10)
+		plan = self._distribution(today="2026-02-20")
+		self.assertEqual(
+			[(row["month"], row["hours"]) for row in plan["months"]], [("Feb", 5.0), ("Mar", 5.0)]
+		)
+
+	def test_distribution_can_include_past_months(self):
+		self._date_task()
+		self._budget(12)
+		self._submit(3, month="Feb")
+		plan = self._distribution(today="2026-03-05", include_past=True)
+		self.assertEqual(
+			[(row["month"], row["allocated"], row["hours"]) for row in plan["months"]],
+			[("Jan", 0, 4.5), ("Feb", 3.0, 0), ("Mar", 0, 4.5)],
+		)
+
+	def test_distribution_leaves_top_ups_to_the_pm_when_every_month_has_hours(self):
+		self._date_task()
+		self._budget(20)
+		for month in ("Jan", "Feb", "Mar"):
+			self._submit(2, month=month)
+		plan = self._distribution()
+		self.assertEqual(plan["remaining"], 14)
+		self.assertEqual([row["hours"] for row in plan["months"]], [0, 0, 0])
+
+	def test_distribution_after_the_task_offers_only_past_months(self):
+		self._date_task()
+		self._budget(10)
+		self.assertEqual(self._distribution(today="2026-04-01")["months"], [])
+		self.assertEqual(len(self._distribution(today="2026-04-01", include_past=True)["months"]), 3)
 
 	def test_distribution_weights_months_by_working_time(self):
 		self._date_task()
 		self._budget(21)
 		with patch.object(task_allocation, "get_available_hours", side_effect=[140, 70, 70]):
-			plan = task_allocation.get_distribution(self.task, self.employee)
+			plan = self._distribution()
 		self.assertFalse(plan["evenly"])
 		self.assertEqual([row["hours"] for row in plan["months"]], [10.5, 5.0, 5.5])
 
 	def test_distribution_needs_a_budget_row(self):
 		self._date_task()
 		with self.assertRaises(frappe.ValidationError):
-			task_allocation.get_distribution(self.task, self.employee)
+			self._distribution()
 
 	def test_distribution_refuses_when_nothing_is_left(self):
 		self._date_task()
 		self._budget(5)
 		self._submit(5)
 		with self.assertRaises(frappe.ValidationError):
-			task_allocation.get_distribution(self.task, self.employee)
+			self._distribution()
 
 	def test_create_distribution_makes_drafts_for_months_with_hours(self):
 		self._budget(20)
@@ -233,11 +298,26 @@ class TestTaskBudget(FrappeTestCase):
 		self.assertEqual(len(names), 1)
 		self.assertEqual(frappe.db.get_value("Task Allocation", names[0], ["docstatus", "hours"]), (0, 4))
 
+	def test_create_distribution_can_submit_the_allocations(self):
+		self._budget(20)
+		names = task_allocation.create_distribution(
+			self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 6}], submit=True
+		)
+		self.assertEqual(frappe.db.get_value("Task Allocation", names[0], ["docstatus", "hours"]), (1, 6))
+
+	def test_create_distribution_refuses_more_than_is_left(self):
+		self._budget(10)
+		self._submit(4)
+		with self.assertRaisesRegex(frappe.ValidationError, "add up to 7h, but only 6h"):
+			task_allocation.create_distribution(
+				self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 7}]
+			)
+
 	def test_one_budget_row_per_person(self):
 		self._budget(20)
 
 		def duplicate(task):
-			task.append("custom_time_allocation", {"personnel": self.employee, "hours": 5})
+			task.append("custom_budget", {"personnel": self.employee, "hours": 5})
 
 		with self.assertRaises(frappe.ValidationError):
 			self._save_task(duplicate)
@@ -289,7 +369,7 @@ class TestTaskAllocation(FrappeTestCase):
 			"Task Time Allocation",
 			parent=task,
 			parenttype="Task",
-			parentfield="custom_time_allocation",
+			parentfield="custom_budget",
 			personnel=self.employee,
 			hours=1000,
 		)
@@ -324,7 +404,7 @@ class TestTaskAllocation(FrappeTestCase):
 
 	def _totals(self):
 		return (
-			frappe.db.get_value("Task", self.task, "custom_total_hours"),
+			frappe.db.get_value("Task", self.task, "custom_total_allocated"),
 			frappe.db.get_value("Project", self.project, "custom_allocated_hours"),
 		)
 

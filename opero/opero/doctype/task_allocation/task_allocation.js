@@ -96,7 +96,7 @@ function capacity_table(doc, capacity) {
 	});
 	const missing_budget = doc.task && !capacity.budget;
 	const note = missing_budget
-		? `<p class="text-danger">${__("No Hours Budget for {0} on task {1}.", [
+		? `<p class="text-danger">${__("No Time Budget for {0} on task {1}.", [
 				esc(doc.personnel_name || doc.employee),
 				frappe.utils.get_form_link(
 					"Task",

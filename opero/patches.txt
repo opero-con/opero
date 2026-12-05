@@ -175,3 +175,8 @@ opero.patches.v0_4.add_employee_pps_number
 opero.patches.v0_4.arrange_timesheet_form_layout
 opero.patches.v0_4.ignore_employee_restriction_on_pm_links
 opero.patches.v0_4.set_task_expected_dates_to_midnight
+opero.patches.v0_4.rename_task_budget_fields
+opero.patches.v0_4.add_project_budget_unit
+opero.patches.v0_4.hide_task_budget_table
+opero.patches.v0_4.remove_task_total_days
+opero.patches.v0_4.group_task_hours_in_actual_section
