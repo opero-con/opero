@@ -1,37 +1,15 @@
 // Opero: client scripts for Project
 // Migrated from Frappe Cloud Client Scripts (enabled Form scripts).
 
-// --- Time_allocation_handler ---
 frappe.ui.form.on("Project", {
 	refresh(frm) {
-		calculate_total_hours(frm);
 		opero.project.render_hours_summary(frm);
 		opero.project.render_budget_unit(frm);
 	},
 	custom_budget_unit(frm) {
 		opero.project.render_budget_unit(frm);
 	},
-	custom_time_allocation_add(frm, cdt, cdn) {
-		let row = locals[cdt][cdn];
-		row.project = frm.doc.name;
-		frm.refresh_field("custom_time_allocation");
-		calculate_total_hours(frm);
-	},
-	custom_time_allocation_remove(frm) {
-		calculate_total_hours(frm);
-	},
-	"custom_time_allocation.hours"(frm) {
-		calculate_total_hours(frm);
-	},
 });
-
-function calculate_total_hours(frm) {
-	let total_hours = 0;
-	$.each(frm.doc.custom_time_allocation || [], function (_i, row) {
-		total_hours += row.hours ? parseFloat(row.hours) : 0;
-	});
-	frm.set_value("custom_total_project_allocated_hours", total_hours);
-}
 
 frappe.provide("opero.project");
 

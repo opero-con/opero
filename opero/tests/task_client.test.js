@@ -364,6 +364,7 @@ test("Include past months sits in the Months title and reloads the plan", () => 
 function loadProjectForm(doc, status = "Write") {
 	const toggles = [];
 	const set = [];
+	const handlers = {};
 	const element = { insertAfter: () => element };
 	const input = { hide: () => input, siblings: () => ({ remove: () => {} }) };
 	const context = {
@@ -374,7 +375,7 @@ function loadProjectForm(doc, status = "Write") {
 				context.opero.project ??= {};
 			},
 			ui: {
-				form: { on: () => {} },
+				form: { on: (doctype, events) => Object.assign(handlers, events) },
 				tab_buttons: (opts) => toggles.push(opts) && element,
 			},
 		},
@@ -389,7 +390,7 @@ function loadProjectForm(doc, status = "Write") {
 		get_field: () => ({ $wrapper: { find: () => input }, get_status: () => status }),
 		set_value: (fieldname, value) => set.push([fieldname, value]),
 	};
-	return { render: () => context.opero.project.render_budget_unit(frm), toggles, set };
+	return { render: () => context.opero.project.render_budget_unit(frm), toggles, set, handlers };
 }
 
 test("Project Budget Unit is set with Hours | Days pills", () => {
@@ -406,4 +407,10 @@ test("Project Budget Unit pills are disabled for readers", () => {
 	render();
 	assert.equal(toggles[0].value, "Hours");
 	assert.ok(toggles[0].options.every((option) => option.disabled));
+});
+
+test("Project form only renders on refresh and leaves totals to the server", () => {
+	const { handlers } = loadProjectForm({});
+	assert.deepEqual(Object.keys(handlers), ["refresh", "custom_budget_unit"]);
+	assert.doesNotMatch(handlers.refresh.toString(), /set_value/);
 });
