@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from opero.patches.v0_2 import add_travel_request_custom_fields
 from opero.patches.v0_3 import add_company_display_name
 from opero.patches.v0_4 import (
 	add_employee_pps_number,
@@ -17,6 +18,7 @@ def after_install():
 	A fresh install marks every patch as done without running it, so fields the
 	code reads unconditionally must also be created here.
 	"""
+	add_travel_request_custom_fields.execute()
 	add_company_display_name.execute()
 	add_employee_website_fields.execute()
 	use_alternative_personnel_image.execute()
