@@ -19,7 +19,20 @@ opero.task_allocation.MONTHS = [
 
 opero.task_allocation.OVERRUN_STYLE = "color: var(--orange-600)";
 
+// ERPNext stores Expected Start and End as Datetime; tasks are planned by day.
+opero.task_allocation.show_expected_dates_as_dates = function (frm) {
+	for (const fieldname of ["exp_start_date", "exp_end_date"]) {
+		const field = frm.fields_dict[fieldname];
+		if (field && field.df.fieldtype !== "Date") {
+			frm.layout.replace_field(fieldname, { ...field.df, fieldtype: "Date" }, true);
+		}
+	}
+};
+
 frappe.ui.form.on("Task", {
+	setup(frm) {
+		opero.task_allocation.show_expected_dates_as_dates(frm);
+	},
 	refresh(frm) {
 		opero.task_allocation.setup_budget_table(frm);
 		opero.task_allocation.load(frm);

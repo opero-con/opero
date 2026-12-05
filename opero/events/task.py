@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import flt, get_datetime, getdate
 
 from opero import entity
 from opero.opero.doctype.task_allocation.task_allocation import (
@@ -13,12 +13,15 @@ from opero.opero.doctype.task_allocation.task_allocation import (
 	update_project_allocated_hours,
 )
 
+EXPECTED_DATES = ("exp_start_date", "exp_end_date")
+
 
 def before_insert_task(doc, _method=None):
 	_restrict_non_pm_create(doc)
 
 
 def validate_task(doc, _method=None):
+	_keep_expected_dates_whole_days(doc)
 	_validate_one_budget_row_per_person(doc)
 	_sync_budget_days(doc)
 	_update_budget_usage(doc)
@@ -37,6 +40,13 @@ def _restrict_non_pm_create(doc):
 	personnel_name = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "employee_name")
 	if personnel_name and personnel_name != project_manager:
 		frappe.throw(f"Please contact the PM, {project_manager}, for Task creation in this Project")
+
+
+def _keep_expected_dates_whole_days(doc):
+	"""Expected Start and End are planned by day, so their time is always midnight."""
+	for fieldname in EXPECTED_DATES:
+		if doc.get(fieldname):
+			doc.set(fieldname, get_datetime(getdate(doc.get(fieldname))))
 
 
 def _validate_one_budget_row_per_person(doc):

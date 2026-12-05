@@ -124,6 +124,17 @@ class TestTaskBudget(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self._save_task(lambda task: task.set("custom_time_allocation", []))
 
+	def test_task_expected_dates_keep_only_the_day(self):
+		def set_dates(task):
+			task.exp_start_date = "2026-11-01 12:24:54"
+			task.exp_end_date = "2027-01-31 09:17:49"
+
+		task = self._save_task(set_dates)
+		self.assertEqual(
+			(str(task.exp_start_date), str(task.exp_end_date)),
+			("2026-11-01 00:00:00", "2027-01-31 00:00:00"),
+		)
+
 	def test_task_save_keeps_budget_days_in_step_with_hours(self):
 		standard_hours = frappe.db.get_single_value("HR Settings", "standard_working_hours")
 		frappe.db.set_single_value("HR Settings", "standard_working_hours", 7)
