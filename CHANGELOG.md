@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.8 — 2026-12-05
+
+### Fixed
+
+- On Frappe v16, System Managers and Inbox Users can open emails, Email Groups, Email Group Members and Newsletters again. Opero's permission checks returned "no objection" in a way v16 reads as a refusal, so only Administrator could open them
+
+### Changed
+
+- Secrets and real bank data are blocked from the repository: a gitleaks pre-commit hook and CI job, with an IBAN rule that allows only example IBANs. The pre-commit config now also checks `.github`
+- Pull requests are reviewed automatically, and workflows get a read-only repository token by default
+
 ## 0.3.7 — 2026-12-03
 
 ### Changed
