@@ -16,7 +16,7 @@ that the commit message already explains.
 | [0003](0003-standalone-website-partners.md) | Publish website partners as standalone records | Accepted |
 | [0004](0004-publish-checkbox-and-statuses.md) | Publish checkbox and five website statuses | Accepted; batch-only Deploy superseded by ADR-0007 |
 | [0005](0005-task-allocation.md) | Task Allocation is the monthly allocation record | Accepted; Time Allocation removal superseded by ADR-0006 |
-| [0006](0006-task-hours-budget.md) | The Task's Hours Budget caps each person's allocations | Accepted |
+| [0006](0006-task-hours-budget.md) | The Task's Hours Budget caps each person's allocations | Accepted; warn-only overruns and freely edited budgets superseded by ADR-0018 |
 | [0007](0007-per-record-deploy.md) | Deploy one record at a time | Accepted |
 | [0008](0008-deploy-center-selection.md) | Deploy Center deploys only the selected changes | Accepted |
 | [0009](0009-publication-ids.md) | Publication IDs are independent of slugs | Accepted |
@@ -27,3 +27,4 @@ that the commit message already explains.
 | [0014](0014-asset-capitalization-naming.md) | Asset Capitalization identifiers use the initial posting month | Accepted |
 | [0016](0016-frappe-v16.md) | Frappe v16 and standalone Newsletter | Requirements retained; branch policy superseded by ADR-0017 |
 | [0017](0017-v16-main.md) | Make v16 the main development line | Accepted; applied on consolidation merge |
+| [0018](0018-hours-budgets.md) | Hours budgets are baselined, revised by approval, and enforced at every level | Accepted; phase 1 applied |
