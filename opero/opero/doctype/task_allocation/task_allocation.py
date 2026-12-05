@@ -22,7 +22,7 @@ class TaskAllocation(Document):
 		if self.docstatus == 1:
 			self.validate_budget_row()
 			self.warn_over_capacity()
-			self.warn_over_budget()
+			self.validate_within_budget()
 
 	def on_submit(self):
 		if not self.flags.skip_totals:
@@ -85,24 +85,30 @@ class TaskAllocation(Document):
 				title=_("No task budget"),
 			)
 
-	def warn_over_budget(self):
+	def validate_within_budget(self):
+		"""Refuse hours past the person's task budget; an amendment that lowers hours stays allowed."""
 		budget = get_budget(self.task, self.employee)
-		total = get_allocated_hours(task=self.task, employee=self.employee, name=("!=", self.name))
-		total += flt(self.hours)
-		if total <= budget.hours + HOURS_TOLERANCE:
+		others = get_allocated_hours(task=self.task, employee=self.employee, name=("!=", self.name))
+		if others + flt(self.hours) <= budget.hours + HOURS_TOLERANCE:
 			return
-		frappe.msgprint(
+		if self.amended_from and flt(self.hours) <= self.amended_hours + HOURS_TOLERANCE:
+			return
+		frappe.throw(
 			_(
-				"{0}'s budget on this task is {1}h; submitted allocations now total {2}h, an overrun of {3}h."
+				"{0}'s budget on this task is {1}h and {2}h is already allocated, so {3}h is left. "
+				"Lower the hours, free hours from another month's allocation, or ask the PM to raise the budget."
 			).format(
 				self.personnel_name or self.employee,
 				f"{budget.hours:g}",
-				f"{total:g}",
-				f"{total - budget.hours:g}",
+				f"{others:g}",
+				f"{max(budget.hours - others, 0):g}",
 			),
-			title=_("Hours overrun"),
-			indicator="orange",
+			title=_("Over the task budget"),
 		)
+
+	@property
+	def amended_hours(self):
+		return flt(frappe.db.get_value("Task Allocation", self.amended_from, "hours"))
 
 	@property
 	def month_label(self):
