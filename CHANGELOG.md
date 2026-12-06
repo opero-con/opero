@@ -5,6 +5,7 @@
 ### Changed
 
 - Every pull request's Quality check reports the code lines and patches unreleased since the last tag, and whether a release is due
+- When a merge to main changes the version, the Tag Release workflow tags it; the GitHub Release is still published from the owner's account
 
 ## 0.3.9 — 2026-12-05
 
