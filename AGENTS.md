@@ -107,25 +107,25 @@ No `--no-verify`. No co-author lines — never add `Co-Authored-By` or any AI to
 
 ## Versioning
 
-`opero/__init__.py` (`__version__`) tracks the last git tag. Stay on the `0.x.y` patch track.
+`opero/__init__.py` (`__version__`) tracks the last git tag. Stay on the `0.x.y` patch track. Desk asset URLs cache-bust on this version, so a deploy picks up new JS/CSS only when the version changed.
 
-Do not bump the version in feature PRs. Merge is not a release. Desk asset URLs cache-bust on this version, so cubenet picks up JS/CSS when you ship, not when you merge.
+Releases go out in batches, never one per PR by default:
 
-Cut a tag only when unreleased work on `main` has accumulated and you intend to install or deploy that snapshot. Treat 8-10 merged PRs, or 2 weeks since the last tag, whichever comes first, as a prompt to flag a release candidate — not an automatic bump. A single landed PR, or a production hotfix that needs to reach cubenet immediately, can also justify a tag on its own; the count is a backstop, not the trigger.
+- Every PR adds its notes to `CHANGELOG.md` under `## Unreleased` (`### Added`, `### Changed`, `### Fixed`).
+- Before a PR merges, add `bump: version X` as its **last** commit when, counting the PR's own changes, any of these holds since the last tag: about 200 changed code lines (tests, Markdown and `opero/data` excluded); a new entry in `opero/patches.txt` (a patch only takes effect on deploy); a fix someone is waiting for in production; the end of the working day with anything unreleased.
+- One bump is one version and one tag, however large the batch: 800 changed lines is still a single release, not four.
+- The bump commit sets `__version__` and renames `## Unreleased` to `## X — <date>`. Each version number is used once.
+- Keep the bump last: when work is added to the PR after it, rebase the bump to the end and push with `--force-with-lease`, only before merge. Check the PR is still open (`gh pr view <n> --json state`) immediately before pushing to it, and confirm it merged before deleting its branch.
 
-In a `bump/` PR (never a direct push to `main`):
+The Quality workflow's **Report unreleased changes** step writes the unreleased code lines, new patches and verdict to the job summary; it never fails the build.
 
-1. Set `__version__` to the new version
-2. Add one `CHANGELOG.md` section covering the whole batch since the last tag
-3. Merge the PR, then tag and GitHub-release:
+When a push to `main` changes `__version__`, the **Tag Release** workflow creates the lightweight tag `v<version>`. GitHub Releases stay under the repo owner's account, never the workflow's; the workflow summary prints the command:
 
 ```bash
-git tag v<version>
-git push origin v<version>
-gh release create v<version> --title "v<version>" --notes "..."
+gh release create v<version> --title "v<version>" --notes "$(python .github/scripts/release_status.py --notes <version>)"
 ```
 
-Do not tag, changelog, or GitHub-release after every merge. Do not ask to ship after a single "landed".
+If the workflow could not tag, tag the merge commit by hand (`git tag v<version> <sha>` and `git push origin v<version>`) and fix its permissions.
 
 ---
 
@@ -180,4 +180,4 @@ After a PR merges to `main`:
 1. Sync local main (`git fetch --prune`, fast-forward). Never push to `main`.
 2. Delete the topic branch locally and on origin.
 3. Run the post-landing scan and targeted tests.
-4. Report the last tag and how many commits sit on `main` since it. Suggest a ship only when that batch has accumulated (a handful of features, end of a working day, or something you will actually install on cubenet). Otherwise stop.
+4. Confirm the Tag Release workflow tagged any version the merge set, then publish its GitHub Release under the owner's account (see Versioning).
