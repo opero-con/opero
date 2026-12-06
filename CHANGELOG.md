@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Timesheets on projects that do not track costs submit again: every time log takes its project's rate factor, created when first needed, so ERPNext no longer refuses them with "Activity Type is mandatory". Track costs now only decides whether hours with no personnel rate warn
+
 ## 0.3.10 — 2026-12-06
 
 ### Changed

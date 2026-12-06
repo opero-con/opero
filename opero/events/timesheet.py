@@ -233,13 +233,14 @@ def _validate_allocated_hours(doc):
 
 
 def _warn_missing_personnel_rates(doc):
-	"""Hours on a costed project with no personnel rate are costed at 0; only the PM can add one."""
+	"""Hours on a project that tracks costs but has no personnel rate are costed at 0; only the PM can add one."""
+	uncosted = {
+		row.project or doc.parent_project
+		for row in doc.time_logs or []
+		if row.activity_type and not (row.costing_rate or row.billing_rate)
+	}
 	projects = sorted(
-		{
-			row.project or doc.parent_project
-			for row in doc.time_logs or []
-			if row.activity_type and not (row.costing_rate or row.billing_rate)
-		}
+		project for project in uncosted if frappe.db.get_value("Project", project, "custom_track_costs")
 	)
 	if not projects:
 		return

@@ -1,4 +1,4 @@
-"""The project owns its rate factor, and timesheet rows are costed by it."""
+"""Every project owns its rate factor; Track costs decides whether missing personnel rates warn."""
 
 from unittest.mock import patch
 
@@ -6,7 +6,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from opero.events import timesheet as timesheet_events
-from opero.events.project import ensure_rate_factor, get_rate_factor
+from opero.events.project import get_rate_factor
 
 
 class TestProjectRateFactors(FrappeTestCase):
@@ -15,10 +15,9 @@ class TestProjectRateFactors(FrappeTestCase):
 		super().setUpClass()
 		cls.company = frappe.db.get_value("Company", {}, "name")
 		cls.costed = cls._project("Rate Factor Costed", track_costs=1)
-		cls.uncosted = cls._project("Rate Factor Uncosted", track_costs=0)
 
 	@classmethod
-	def _project(cls, project_name, track_costs):
+	def _project(cls, project_name, track_costs=0):
 		project = frappe.get_doc(
 			{
 				"doctype": "Project",
@@ -30,23 +29,23 @@ class TestProjectRateFactors(FrappeTestCase):
 		project.flags.ignore_mandatory = True
 		return project.insert(ignore_permissions=True).name
 
-	def test_project_that_tracks_costs_gets_its_rate_factor(self):
-		self.assertEqual(get_rate_factor(self.costed), f"{self.costed} Rate Factor")
+	def test_project_that_tracks_costs_gets_its_rate_factor_on_save(self):
 		self.assertEqual(
-			frappe.db.get_value("Activity Type", f"{self.costed} Rate Factor", "activity_type"),
-			"Rate Factor Costed",
+			frappe.db.get_value("Activity Type", {"custom_project": self.costed}, ["name", "activity_type"]),
+			(f"{self.costed} Rate Factor", "Rate Factor Costed"),
 		)
 
-	def test_project_without_costs_has_no_rate_factor(self):
-		self.assertIsNone(get_rate_factor(self.uncosted))
-		self.assertFalse(frappe.db.exists("Activity Type", {"custom_project": self.uncosted}))
+	def test_project_without_costs_gets_its_rate_factor_when_first_needed(self):
+		project = self._project("Rate Factor Later")
+		self.assertFalse(frappe.db.exists("Activity Type", {"custom_project": project}))
+		self.assertEqual(get_rate_factor(project), f"{project} Rate Factor")
 
-	def test_rate_name_taken_by_another_project_gets_the_project_id(self):
-		project = frappe.get_doc("Project", self.uncosted)
-		project.project_name = "Rate Factor Costed"
+	def test_rate_name_already_taken_gets_the_project_id(self):
+		frappe.get_doc({"doctype": "Activity Type", "activity_type": "Rate Factor Clash"}).db_insert()
+		project = self._project("Rate Factor Clash")
 		self.assertEqual(
-			frappe.db.get_value("Activity Type", ensure_rate_factor(project), "activity_type"),
-			f"Rate Factor Costed ({self.uncosted})",
+			frappe.db.get_value("Activity Type", get_rate_factor(project), "activity_type"),
+			f"Rate Factor Clash ({project})",
 		)
 
 	def _timesheet(self, *rows):
@@ -54,15 +53,17 @@ class TestProjectRateFactors(FrappeTestCase):
 			{
 				"doctype": "Timesheet",
 				"parent_project": self.costed,
+				"employee": "EMP-RATE",
 				"employee_name": "Rate Person",
 				"time_logs": list(rows),
 			}
 		)
 
 	def test_rows_take_their_project_rate_factor_and_drop_old_rates(self):
+		uncosted = self._project("Rate Factor Rows")
 		timesheet = self._timesheet(
 			{"activity_type": "Elsewhere", "costing_rate": 50, "billing_rate": 90},
-			{"project": self.uncosted, "activity_type": "Elsewhere", "costing_rate": 50},
+			{"project": uncosted, "activity_type": "Elsewhere", "costing_rate": 50},
 		)
 		timesheet_events.set_rate_factors(timesheet)
 		first, second = timesheet.time_logs
@@ -70,21 +71,34 @@ class TestProjectRateFactors(FrappeTestCase):
 			(first.activity_type, first.costing_rate, first.billing_rate),
 			(f"{self.costed} Rate Factor", 0, 0),
 		)
-		self.assertEqual((second.activity_type, second.costing_rate), (None, 0))
+		self.assertEqual((second.activity_type, second.costing_rate), (f"{uncosted} Rate Factor", 0))
 
 	def test_unchanged_rate_factor_keeps_its_rates(self):
 		timesheet = self._timesheet({"activity_type": f"{self.costed} Rate Factor", "costing_rate": 50})
 		timesheet_events.set_rate_factors(timesheet)
 		self.assertEqual(timesheet.time_logs[0].costing_rate, 50)
 
-	def test_submit_warns_about_rows_costed_at_zero(self):
+	def test_uncosted_project_rows_pass_the_erpnext_submit_check(self):
+		uncosted = self._project("Rate Factor Submit")
 		timesheet = self._timesheet(
-			{"activity_type": f"{self.costed} Rate Factor"}, {"project": self.uncosted}
+			{
+				"project": uncosted,
+				"from_time": "2026-12-01 09:00:00",
+				"to_time": "2026-12-01 11:00:00",
+				"hours": 2,
+			}
 		)
+		timesheet_events.set_rate_factors(timesheet)
+		timesheet.validate_mandatory_fields()
+
+	def test_submit_warns_only_for_projects_that_track_costs(self):
+		uncosted = self._project("Rate Factor Quiet")
+		timesheet = self._timesheet({}, {"project": uncosted})
+		timesheet_events.set_rate_factors(timesheet)
 		with patch.object(timesheet_events.frappe, "msgprint") as msgprint:
 			timesheet_events._warn_missing_personnel_rates(timesheet)
 		self.assertIn(self.costed, msgprint.call_args.args[0])
-		self.assertNotIn(self.uncosted, msgprint.call_args.args[0])
+		self.assertNotIn(uncosted, msgprint.call_args.args[0])
 
 	def test_submit_is_quiet_when_rows_have_rates(self):
 		timesheet = self._timesheet({"activity_type": f"{self.costed} Rate Factor", "costing_rate": 50})

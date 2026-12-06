@@ -62,10 +62,11 @@ def on_update_project(doc, _method=None):
 
 
 def get_rate_factor(project: str | None) -> str | None:
-	"""The project's rate factor when it tracks costs; its personnel rates cost the project's timesheets."""
-	if not project or not frappe.db.get_value("Project", project, "custom_track_costs"):
+	"""The project's rate factor, created on first use: ERPNext refuses to submit a time log without one."""
+	if not project:
 		return None
-	return frappe.db.get_value("Activity Type", {"custom_project": project}, "name")
+	existing = frappe.db.get_value("Activity Type", {"custom_project": project}, "name")
+	return existing or ensure_rate_factor(frappe.get_doc("Project", project))
 
 
 def ensure_rate_factor(project) -> str:

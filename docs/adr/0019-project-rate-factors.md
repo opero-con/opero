@@ -1,6 +1,6 @@
 # ADR-0019: The project owns its rate factor, and costing is a project setting
 
-- **Status:** Accepted
+- **Status:** Accepted; rows without a rate factor superseded by [ADR-0020](0020-rate-factor-on-every-time-log.md)
 - **Date:** 2026-12-06
 - **Affects:** Project, Activity Type (Project Rate Factor), Activity Cost, Timesheet
 
