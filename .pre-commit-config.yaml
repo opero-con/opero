@@ -35,8 +35,11 @@ repos:
         always_run: true
       - id: real-site-identifiers-message
         name: Check the commit message for real-site identifiers
+        # The message file is under .git/, which the top-level exclude filters out; the script finds it.
         entry: python3 .github/scripts/check_identifiers.py --commit-msg
         language: system
+        pass_filenames: false
+        always_run: true
         stages: [commit-msg]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit

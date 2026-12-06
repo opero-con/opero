@@ -5,7 +5,7 @@ IDENTIFIER_PATTERNS (CI secret), else the file in IDENTIFIER_PATTERNS_FILE, else
 ~/.config/opero/identifiers. Only locations are printed, never the patterns or the matched text.
 
 Usage: check_identifiers.py --staged             added lines in the staged diff
-       check_identifiers.py --commit-msg FILE    a commit message
+       check_identifiers.py --commit-msg [FILE]  a commit message, by default the one being committed
        check_identifiers.py --range BASE HEAD    added lines and commit messages in BASE..HEAD
        check_identifiers.py --text NAME          stdin, reported as NAME (PR title and body)
 """
@@ -59,6 +59,8 @@ def find(args: list[str], patterns: list[re.Pattern]) -> list[str]:
 	match args:
 		case ["--staged"]:
 			return added_line_matches(git("diff", "--cached", "-U0", "--no-color"), patterns)
+		case ["--commit-msg"]:
+			return find(["--commit-msg", git("rev-parse", "--git-path", "COMMIT_EDITMSG").strip()], patterns)
 		case ["--commit-msg", path]:
 			message = "\n".join(
 				line for line in Path(path).read_text().splitlines() if not line.startswith("#")
