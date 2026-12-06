@@ -16,6 +16,8 @@ from frappe.utils import (
 	nowdate,
 )
 
+from opero.entity import resolve_company
+
 SUBMISSION_CUTOFF_DAY = 3
 SUBMISSION_CUTOFF_BYPASS_ROLES = {"Projects Manager"}
 
@@ -55,6 +57,20 @@ def _validate_budgeted_project(doc):
 			"Select a project with a submitted Task Allocation for this personnel.",
 			title="No project allocation",
 		)
+
+
+def use_company_currency(doc, _method=None):
+	"""Without a customer, log time in the project company's currency, not the site default.
+
+	Runs before ERPNext's validate sets the exchange rate, which would otherwise look
+	for a rate between the site default and the company currency.
+	"""
+	if doc.customer or doc.get("_action") == "update_after_submit":
+		return
+	company = resolve_company(doc) or doc.company
+	currency = company and frappe.db.get_value("Company", company, "default_currency")
+	if currency:
+		doc.currency = currency
 
 
 def generate_daily_times(doc, _method=None):

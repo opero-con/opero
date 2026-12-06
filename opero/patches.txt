@@ -181,3 +181,4 @@ opero.patches.v0_4.hide_task_budget_table
 opero.patches.v0_4.remove_task_total_days
 opero.patches.v0_4.group_task_hours_in_actual_section
 opero.patches.v0_4.keep_task_allocation_grid_in_time_budget
+opero.patches.v0_4.set_timesheet_currency_to_company
