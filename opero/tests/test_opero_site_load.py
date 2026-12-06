@@ -17,8 +17,8 @@ from opero.tests.website_employee import clear_website_test_employees, make_webs
 
 SETTINGS_MD = """---
 organizationName: Opero Services Ltd
-email: info@opero-services.com
-communicationsEmail: comms@opero-services.com
+email: info@example.com
+communicationsEmail: comms@example.com
 phone: "+254 115 816297"
 trainingPhone: "+254 726 244882"
 offices:
@@ -255,11 +255,11 @@ class TestOperoSiteLoad(FrappeTestCase):
 	def test_legacy_portrait_falls_back_to_public_website(self):
 		import base64
 
-		doc = make_website_employee("Aggrey Ochieng", show_on_website=0)
-		text = TEAM_MD.replace("Anita Onyango", "Aggrey Ochieng").replace(
-			"/media/team/anita.jpg", "/team/aggrey-ochieng.jpg"
+		doc = make_website_employee("Ravi Moss", show_on_website=0)
+		text = TEAM_MD.replace("Anita Onyango", "Ravi Moss").replace(
+			"/media/team/anita.jpg", "/team/ravi-moss.jpg"
 		)
-		path = "content/team/aggrey-ochieng.md"
+		path = "content/team/ravi-moss.md"
 		load_files({path: text})
 		repo = MagicMock(token="test-token", base_branch="main")
 		site_repo = MagicMock()
@@ -274,7 +274,7 @@ class TestOperoSiteLoad(FrappeTestCase):
 		):
 			self.assertEqual(load_files({path: text}, repo=repo)["team"], 1)
 			fetch.assert_called_once_with(
-				"https://opero-services.com/team/aggrey-ochieng.jpg", timeout=30, allow_redirects=False
+				"https://opero-services.com/team/ravi-moss.jpg", timeout=30, allow_redirects=False
 			)
 			doc.reload()
 			self.assertTrue(doc.portrait.startswith("/files/"))

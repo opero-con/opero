@@ -233,10 +233,10 @@ test("unavailable capacity explains the expired calendar with personnel and cale
 			holiday_list: "2024 Holiday Lists",
 		},
 	});
-	form.frm.doc.personnel_name = "Olivia Kyule";
+	form.frm.doc.personnel_name = "Mara Quinn";
 	form.frm.doc.month = "Dec";
 	await form.events.employee(form.frm);
-	assert.match(form.html(), /Olivia Kyule<\/a>'s Holiday List/);
+	assert.match(form.html(), /Mara Quinn<\/a>'s Holiday List/);
 	assert.match(form.html(), /2024 Holiday Lists<\/a> does not cover Dec 2026/);
 	assert.match(form.html(), /Assign a calendar covering this month/);
 	assert.equal((form.html().match(/>—<\/td>/g) || []).length, 2);

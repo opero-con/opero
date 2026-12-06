@@ -23,7 +23,7 @@ class TestTimesheetTaskLabels(TestCase):
 				with (
 					patch.object(timesheet, "frappe") as api,
 					patch.object(timesheet, "get_monthly_balances", return_value=({}, {})),
-					patch.object(timesheet, "_pm_name_from_parent_project", return_value="Pato"),
+					patch.object(timesheet, "_pm_name_from_parent_project", return_value="Sam"),
 				):
 					api.db.get_value.return_value = subject
 					api.throw.side_effect = ValueError

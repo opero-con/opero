@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
 
-const LABELS = { "Opero Services": "Opero Services", NGC: "Nicola Greene Consulting" };
+const LABELS = { "Opero Services": "Opero Services", ACME: "Acme Advisory" };
 
 function loadEntityScope(session) {
 	const context = {
@@ -58,23 +58,23 @@ async function headlineFor(session, company) {
 test("names both entities when the document is outside the session's entity", async () => {
 	const session = { company: "Opero Services", label: "Opero Services" };
 	assert.equal(
-		await headlineFor(session, "NGC"),
-		"Timesheet belongs to <b>Nicola Greene Consulting</b> while your session is in <b>Opero Services</b>"
+		await headlineFor(session, "ACME"),
+		"Timesheet belongs to <b>Acme Advisory</b> while your session is in <b>Opero Services</b>"
 	);
 });
 
 test("stays quiet when the document is in the session's entity", async () => {
-	const session = { company: "NGC", label: "Nicola Greene Consulting" };
-	assert.equal(await headlineFor(session, "NGC"), null);
+	const session = { company: "ACME", label: "Acme Advisory" };
+	assert.equal(await headlineFor(session, "ACME"), null);
 });
 
 test("stays quiet without a session entity or a document company", async () => {
-	assert.equal(await headlineFor({}, "NGC"), null);
-	assert.equal(await headlineFor(undefined, "NGC"), null);
+	assert.equal(await headlineFor({}, "ACME"), null);
+	assert.equal(await headlineFor(undefined, "ACME"), null);
 	assert.equal(await headlineFor({ company: "Opero Services" }, ""), null);
 });
 
 test("escapes entity labels", async () => {
 	const session = { company: "Opero Services", label: "<i>Opero</i>" };
-	assert.match(await headlineFor(session, "NGC"), /session is in <b>&lt;i>Opero&lt;\/i><\/b>$/);
+	assert.match(await headlineFor(session, "ACME"), /session is in <b>&lt;i>Opero&lt;\/i><\/b>$/);
 });

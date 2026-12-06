@@ -1,5 +1,6 @@
 exclude: '(^|/)(node_modules|\.git)/'
 default_stages: [pre-commit]
+default_install_hook_types: [pre-commit, commit-msg]
 fail_fast: false
 
 
@@ -22,6 +23,21 @@ repos:
     rev: v8.28.0
     hooks:
       - id: gitleaks
+
+  # Blocks identifiers of real sites; patterns stay private (see Real-site data in AGENTS.md).
+  - repo: local
+    hooks:
+      - id: real-site-identifiers
+        name: Check staged changes for real-site identifiers
+        entry: python3 .github/scripts/check_identifiers.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: real-site-identifiers-message
+        name: Check the commit message for real-site identifiers
+        entry: python3 .github/scripts/check_identifiers.py --commit-msg
+        language: system
+        stages: [commit-msg]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.8.1

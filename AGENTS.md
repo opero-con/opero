@@ -93,6 +93,19 @@ This repository is public. Anything pushed, even to a branch, should be treated 
 
 ---
 
+## Real-site data
+
+Keep anything that identifies a real site's people, companies or records out of the repository and out of published text: code, tests, fixtures, docs, `CHANGELOG.md`, ADRs, commit messages, branch names, PR titles and bodies, and GitHub Release notes.
+
+- Not allowed: names of staff, customers, suppliers or partner companies; personal or staff email addresses; phone, tax or ID numbers; real document IDs (timesheets, projects, employees); live hostnames; amounts, counts or other figures read from a live site.
+- Allowed: the organisation's own public name and website URL where code needs them.
+- Use invented stand-ins: made-up names, `example.com` or `*.test` addresses, placeholder IDs. Describe bugs by behaviour ("timesheets on projects that do not track costs could not be submitted"), not by the record or customer that hit them. Real record links go in chat only.
+- Data that a site needs at runtime belongs on the site (records, Select options set through Customize Form), not in the app.
+- `.github/scripts/check_identifiers.py` enforces this from a private pattern list that is never committed: locally from `~/.config/opero/identifiers` through the pre-commit and commit-msg hooks (`pre-commit install` sets up both), and in CI from the `IDENTIFIER_PATTERNS` secret on every PR's changes, commit messages, title and body. It prints only locations. Add a pattern to both when a new identifier turns up.
+- If one is found after pushing, rewrite the unmerged commits and edit the PR or release text; merged history can only be purged by GitHub Support, so tell the repo owner.
+
+---
+
 ## Commit Style
 
 ```
