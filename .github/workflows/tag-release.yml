@@ -1,0 +1,60 @@
+name: Tag Release
+
+on:
+  push:
+    branches: [main]
+    paths: [opero/__init__.py]
+
+permissions:
+  contents: write
+
+# One tagging run at a time, so two quick merges cannot race for the same tag.
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Tags only: the GitHub Release is published under the repo owner's account, never this workflow's.
+      - name: Tag the version this push sets
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version_at() {
+            git show "$1:opero/__init__.py" 2>/dev/null | sed -n 's/^__version__ = "\(.*\)"$/\1/p'
+          }
+          version=$(version_at "$GITHUB_SHA")
+          if [ -z "$version" ]; then
+            echo "::error::No __version__ in opero/__init__.py"
+            exit 1
+          fi
+          if [ "$version" = "$(version_at "$BEFORE")" ]; then
+            echo "Version stays $version; nothing to tag"
+            exit 0
+          fi
+          tag="v$version"
+          if existing=$(git rev-list -n 1 "$tag" 2>/dev/null); then
+            if [ "$existing" = "$GITHUB_SHA" ]; then
+              echo "$tag already tags this commit"
+              exit 0
+            fi
+            echo "::error::$tag already tags $existing; bump to a version not used before"
+            exit 1
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "$tag"
+          {
+            echo "Tagged $GITHUB_SHA as $tag. Publish its GitHub Release from the owner's account:"
+            echo
+            echo '```bash'
+            echo "gh release create $tag --title \"$tag\" --notes \"\$(python .github/scripts/release_status.py --notes $version)\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
