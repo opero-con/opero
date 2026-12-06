@@ -11,16 +11,9 @@ FIELDS = (
 	"linkedin",
 )
 
-# Production Team Member labels are not all identical to Employee names. These
-# IDs were confirmed by the site administrator and are the authoritative links.
-EMPLOYEE_BY_TEAM_MEMBER = {
-	"Edwin Mariita": "OSL_EMP_002",
-	"Victoria Aluko": "OSL_EMP_009",
-	"Collins Oluoch": "OSL_CON_014",
-	"Olivia Kyule": "OSL_CON_008",
-	"Wycliffe Odongo": "OSL_CON_002",
-	"Pato": "OSL_CON_012",
-}
+# Team Member labels that differ from their Employee names, mapped to Employee IDs.
+# The site this was written for has already migrated, so no real mapping is kept here.
+EMPLOYEE_BY_TEAM_MEMBER: dict[str, str] = {}
 
 
 def execute():

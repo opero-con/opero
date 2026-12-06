@@ -7,6 +7,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from opero.patches.v0_4.migrate_team_members_to_employees import (
+	EMPLOYEE_BY_TEAM_MEMBER,
 	FIELDS,
 	get_employee_matches,
 	migrate_profile,
@@ -33,23 +34,25 @@ class TestMigrateTeamMembersToEmployees(FrappeTestCase):
 		):
 			self.assertIs(import_controller("Team Member"), module.TeamMember)
 
+	@patch.dict(EMPLOYEE_BY_TEAM_MEMBER, {"Ada Ellis": "EMP-0002"})
 	@patch("opero.patches.v0_4.migrate_team_members_to_employees.frappe.get_all")
 	@patch("opero.patches.v0_4.migrate_team_members_to_employees.frappe.db.exists")
 	def test_confirmed_employee_id_takes_precedence_over_name(self, exists, get_all):
 		exists.return_value = True
-		get_all.return_value = [SimpleNamespace(name="edwin-mariita", member_name="Edwin Mariita")]
+		get_all.return_value = [SimpleNamespace(name="ada-ellis", member_name="Ada Ellis")]
 
-		self.assertEqual(get_employee_matches(), [("edwin-mariita", "OSL_EMP_002")])
+		self.assertEqual(get_employee_matches(), [("ada-ellis", "EMP-0002")])
 		get_all.assert_called_once_with("Team Member", fields=["name", "member_name"])
 
+	@patch.dict(EMPLOYEE_BY_TEAM_MEMBER, {"Sam": "CON-0012"})
 	@patch("opero.patches.v0_4.migrate_team_members_to_employees.frappe.get_all")
 	@patch("opero.patches.v0_4.migrate_team_members_to_employees.frappe.db.exists")
 	def test_preflight_rejects_missing_confirmed_employee_id(self, exists, get_all):
 		exists.return_value = False
-		get_all.return_value = [SimpleNamespace(name="pato", member_name="Pato")]
+		get_all.return_value = [SimpleNamespace(name="sam", member_name="Sam")]
 
 		with self.assertRaisesRegex(
-			frappe.ValidationError, "mapped Employee 'OSL_CON_012' for 'Pato' does not exist"
+			frappe.ValidationError, "mapped Employee 'CON-0012' for 'Sam' does not exist"
 		):
 			get_employee_matches()
 

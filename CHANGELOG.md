@@ -16,7 +16,7 @@
 
 ### Fixed
 
-- Timesheets on projects without a rate factor, such as Nicola Greene Consulting's, can be submitted. Hours on a costed project with no personnel rate submit with a warning that they are costed at 0
+- Timesheets on projects without a rate factor can be submitted. Hours on a costed project with no personnel rate submit with a warning that they are costed at 0
 
 ## 0.3.9 — 2026-12-05
 
@@ -37,7 +37,7 @@
 - The Project page no longer crashes on new installs: the Travel Request fields it reads are created
 - The Project form no longer resets the hidden Total Project Allocated Hours to 0 on every refresh
 - On sites where the Time Budget table landed in the Total Allocated column, it moves back above the Actual section
-- Timesheets without a customer are logged in their company's currency, so those on another entity's project (Nicola Greene Consulting, USD) no longer need a KES to USD rate to submit. Existing drafts are moved to their company's currency
+- Timesheets without a customer are logged in their company's currency, so those on the project of an entity in another currency no longer need an exchange rate from the site currency to submit. Existing drafts are moved to their company's currency
 
 ## 0.3.8 — 2026-12-05
 

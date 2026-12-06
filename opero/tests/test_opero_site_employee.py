@@ -59,7 +59,7 @@ class TestEmployeeWebsiteTeam(FrappeTestCase):
 		clear_website_test_employees()
 
 	def test_slugify_matches_content_filenames(self):
-		self.assertEqual(slugify("Nicola Greene"), "nicola-greene")
+		self.assertEqual(slugify("Lena Hart"), "lena-hart")
 		self.assertEqual(slugify("  Anita  Onyango "), "anita-onyango")
 
 	def test_personnel_type_determines_new_employee_series(self):
@@ -105,8 +105,8 @@ class TestEmployeeWebsiteTeam(FrappeTestCase):
 		self.assertEqual(doc.naming_series, series)
 
 	def test_slug_is_generated_from_employee_name(self):
-		doc = make_website_employee("Nicola Greene")
-		self.assertEqual(doc.slug, "nicola-greene")
+		doc = make_website_employee("Lena Hart")
+		self.assertEqual(doc.slug, "lena-hart")
 
 	def test_employee_off_the_website_has_no_slug(self):
 		doc = make_website_employee("Never Published", show_on_website=0)
@@ -119,9 +119,9 @@ class TestEmployeeWebsiteTeam(FrappeTestCase):
 		self.assertEqual(doc.slug, "taken-down")
 
 	def test_same_person_can_be_employee_in_another_company(self):
-		make_website_employee("Nicola Greene")
-		other_company = {"company_email": f"{TEST_EMAIL_PREFIX}nicola-greene-ocs@example.com"}
-		second = make_website_employee("Nicola Greene", show_on_website=0, **other_company)
+		make_website_employee("Lena Hart")
+		other_company = {"company_email": f"{TEST_EMAIL_PREFIX}lena-hart-ocs@example.com"}
+		second = make_website_employee("Lena Hart", show_on_website=0, **other_company)
 		self.assertFalse(second.slug)
 		second.show_on_website = 1
 		with self.assertRaisesRegex(ValidationError, "already on the website"):

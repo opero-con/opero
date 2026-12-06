@@ -79,3 +79,24 @@ jobs:
           fi
 
           echo "No tool attribution found in commit messages."
+
+  check-identifiers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Patterns live in the IDENTIFIER_PATTERNS secret, which fork PRs do not receive; the script then skips.
+      - name: Check changes, commit messages and PR text for real-site identifiers
+        env:
+          IDENTIFIER_PATTERNS: ${{ secrets.IDENTIFIER_PATTERNS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          status=0
+          python3 .github/scripts/check_identifiers.py --range "$BASE_SHA" "$HEAD_SHA" || status=1
+          printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | python3 .github/scripts/check_identifiers.py --text "PR title and body" || status=1
+          exit $status

@@ -8,7 +8,7 @@
 
 Timesheet costs come from ERPNext's Activity Cost: a person's costing and billing rates for an Activity Type. Opero relabels the Activity Type "Project Rate Factor" and names it `{project} Rate Factor`, so each project has exactly one. Every Activity Cost hangs off it, and a time log without one is costed at 0.
 
-People still created the rate factor by hand and picked it on each timesheet row, though the project already decides it. Submitting refused rows without one, so a project nobody had set up blocked its timesheets (4 open projects in December 2026, including all of Nicola Greene Consulting's, which does not cost time). A person without an Activity Cost on the project was costed at 0 with no warning.
+People still created the rate factor by hand and picked it on each timesheet row, though the project already decides it. Submitting refused rows without one, so a project nobody had set up blocked its timesheets (several open projects, including every project of an entity that does not cost time). A person without an Activity Cost on the project was costed at 0 with no warning.
 
 ## Decision
 

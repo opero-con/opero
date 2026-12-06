@@ -7,7 +7,7 @@
 
 ## Context
 
-Only one limit was enforced: timesheets against the monthly allocation. Submitting allocations past a person's task budget only warned, so overruns built up (111 live tasks by December 2026). Anyone who could edit a Task could raise its budget without a record of the original figure, and the project had no hours budget at all: its summary compared hours used with hours allocated, a figure that grows with every allocation. The Managing Director asked that people stop adding hours beyond the budget, move hours between months instead, and see how much of the original budget they had used.
+Only one limit was enforced: timesheets against the monthly allocation. Submitting allocations past a person's task budget only warned, so overruns built up across many live tasks. Anyone who could edit a Task could raise its budget without a record of the original figure, and the project had no hours budget at all: its summary compared hours used with hours allocated, a figure that grows with every allocation. Management asked that people stop adding hours beyond the budget, move hours between months instead, and see how much of the original budget they had used.
 
 ## Decision
 

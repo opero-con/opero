@@ -76,8 +76,8 @@ class TestOperoSiteContent(FrappeTestCase):
 		doc.update(
 			{
 				"organization_name": "Opero Services Ltd",
-				"email": "info@opero-services.com",
-				"communications_email": "comms@opero-services.com",
+				"email": "info@example.com",
+				"communications_email": "comms@example.com",
 				"phone": "+254 115 816297",
 				"training_phone": "+254 726 244882",
 				"linkedin_url": "https://www.linkedin.com/company/opero-services",
@@ -103,8 +103,8 @@ class TestOperoSiteContent(FrappeTestCase):
 			doc.to_site_frontmatter(),
 			{
 				"organizationName": "Opero Services Ltd",
-				"email": "info@opero-services.com",
-				"communicationsEmail": "comms@opero-services.com",
+				"email": "info@example.com",
+				"communicationsEmail": "comms@example.com",
 				"phone": "+254 115 816297",
 				"trainingPhone": "+254 726 244882",
 				"offices": [
@@ -129,8 +129,8 @@ class TestOperoSiteContent(FrappeTestCase):
 	def test_settings_reject_invalid_url(self):
 		doc = frappe.get_single("Site Settings")
 		doc.organization_name = "Opero"
-		doc.email = "info@opero-services.com"
-		doc.communications_email = "comms@opero-services.com"
+		doc.email = "info@example.com"
+		doc.communications_email = "comms@example.com"
 		doc.phone = "+254 115 816297"
 		doc.linkedin_url = "linkedin.com/company/opero-services"
 		with self.assertRaises(ValidationError):

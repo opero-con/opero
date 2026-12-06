@@ -319,8 +319,8 @@ class TestOperoSitePublish(FrappeTestCase):
 		settings.update(
 			{
 				"organization_name": "Opero Services Ltd",
-				"email": "info@opero-services.com",
-				"communications_email": "comms@opero-services.com",
+				"email": "info@example.com",
+				"communications_email": "comms@example.com",
 				"phone": "+254 115 816297",
 			}
 		)
