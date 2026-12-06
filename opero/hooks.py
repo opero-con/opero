@@ -254,6 +254,7 @@ doc_events = {
 	"Timesheet": {
 		"before_validate": [
 			"opero.events.timesheet.use_company_currency",
+			"opero.events.timesheet.set_rate_factors",
 			"opero.events.timesheet.generate_daily_times",
 		],
 		"validate": [

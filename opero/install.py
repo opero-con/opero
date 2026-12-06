@@ -9,6 +9,7 @@ from opero.patches.v0_4 import (
 	add_employee_website_fields,
 	add_project_budget_unit,
 	adopt_publish_statuses,
+	make_rate_factors_project_owned,
 	use_alternative_personnel_image,
 )
 
@@ -26,3 +27,4 @@ def after_install():
 	adopt_publish_statuses.update_employee_fields()
 	add_employee_pps_number.execute()
 	add_project_budget_unit.execute()
+	make_rate_factors_project_owned.execute()

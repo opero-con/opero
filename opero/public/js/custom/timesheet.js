@@ -60,210 +60,6 @@ frappe.ui.form.on("Timesheet", {
 	},
 });
 
-// --- TS: Auto-fill Project Info and Sync Activity Type (Safe for Submit) ---
-// Doctype: Timesheet  |  Script Type: Client Script
-// Goal: Keep child "activity_type" (labelled "Project Rate Factor") aligned with parent_project
-// Notes:
-//  • Uses frm.allowed_activity_types as cache
-//  • If exactly one type is allowed → auto-fill blanks deterministically
-//  • On project change → re-fetch, re-filter, validate/repair all rows
-//  • custom_pb_rate (parent field) remains a bulk-set convenience
-
-function set_child_link_query(frm) {
-	if (!frm.fields_dict || !frm.fields_dict.time_logs || !frm.fields_dict.time_logs.grid) {
-		return;
-	}
-	frm.set_query("activity_type", "time_logs", function (doc) {
-		var allowed = Array.isArray(frm.allowed_activity_types) ? frm.allowed_activity_types : [];
-		if ((allowed || []).length > 0) {
-			return { filters: [["Activity Type", "name", "in", allowed]] };
-		}
-		var filters = [];
-		if (doc.parent_project) {
-			filters.push(["Activity Type", "custom_project", "=", doc.parent_project]);
-		} else {
-			// Policy choice when no project selected:
-			// Return empty result to discourage accidental picks.
-			filters.push(["Activity Type", "name", "in", []]);
-		}
-		return { filters: filters };
-	});
-}
-
-function fetch_allowed_activity_types(frm, done) {
-	var project = (frm.doc.parent_project || "").trim();
-	frm.allowed_activity_types = [];
-	toggle_rate_factor(frm);
-	if (!project) {
-		if (typeof done === "function") {
-			done();
-		}
-		return;
-	}
-	frappe.db
-		.get_list("Activity Type", {
-			fields: ["name"],
-			filters: { custom_project: project },
-			order_by: "name asc",
-			limit: 500,
-		})
-		.then(function (rows) {
-			if (frm.doc.parent_project !== project) {
-				return;
-			}
-			var seen = {};
-			var unique = [];
-			var i = 0;
-			while (i < (rows || []).length) {
-				var r = rows[i];
-				var n = r && r.name ? String(r.name) : "";
-				if (n && !seen[n]) {
-					seen[n] = true;
-					unique.push(n);
-				}
-				i = i + 1;
-			}
-			frm.allowed_activity_types = unique;
-			toggle_rate_factor(frm);
-			if (typeof done === "function") {
-				done();
-			}
-		})
-		.catch(function () {
-			if (frm.doc.parent_project !== project) {
-				return;
-			}
-			frappe.show_alert({
-				message: __(
-					"Could not load project rate factors. Please reload before editing them."
-				),
-				indicator: "orange",
-			});
-		});
-}
-
-// A single allowed rate factor is filled in automatically, so only show the picker for a choice.
-function toggle_rate_factor(frm) {
-	frm.toggle_display("custom_pb_rate", (frm.allowed_activity_types || []).length > 1);
-}
-
-function value_is_allowed(value, allowed) {
-	var i = 0;
-	while (i < (allowed || []).length) {
-		if (allowed[i] === value) {
-			return true;
-		}
-		i = i + 1;
-	}
-	return false;
-}
-
-function apply_rules_to_row(frm, cdt, cdn) {
-	if (frm.doc.docstatus !== 0) {
-		return;
-	}
-	var d = frappe.get_doc(cdt, cdn);
-	var allowed = frm.allowed_activity_types || [];
-	var unique_pick = "";
-	if ((allowed || []).length === 1) {
-		unique_pick = allowed[0];
-	}
-
-	var current = (d.activity_type || "").trim();
-
-	// Rule 1: if exactly one allowed and cell blank → set it
-	if (!current && unique_pick) {
-		frappe.model.set_value(cdt, cdn, "activity_type", unique_pick);
-		return;
-	}
-
-	// Rule 2: if there is a value but not allowed for this project → clear it
-	if (current && !value_is_allowed(current, allowed)) {
-		frappe.model.set_value(cdt, cdn, "activity_type", "");
-	}
-}
-
-function update_all_rows(frm) {
-	var table = frm.doc.time_logs || [];
-	var i = 0;
-	while (i < table.length) {
-		apply_rules_to_row(frm, table[i].doctype, table[i].name);
-		i = i + 1;
-	}
-	frm.refresh_field("time_logs");
-}
-
-function bulk_set_from_parent_rate(frm) {
-	// Applies frm.doc.custom_pb_rate to all rows (draft only)
-	if (frm.doc.docstatus !== 0) {
-		return;
-	}
-	if (!frm.doc.time_logs || frm.doc.time_logs.length === 0) {
-		return;
-	}
-	var rate = frm.doc.custom_pb_rate || "";
-	var i = 0;
-	while (i < frm.doc.time_logs.length) {
-		var row = frm.doc.time_logs[i];
-		frappe.model.set_value(row.doctype, row.name, "activity_type", rate);
-		i = i + 1;
-	}
-	frm.refresh_field("time_logs");
-}
-
-frappe.ui.form.on("Timesheet", {
-	onload: function (frm) {
-		set_child_link_query(frm);
-		if (frm.doc.parent_project) {
-			fetch_allowed_activity_types(frm, function () {
-				set_child_link_query(frm);
-				update_all_rows(frm);
-			});
-		}
-	},
-
-	refresh: function (frm) {
-		set_child_link_query(frm);
-		toggle_rate_factor(frm);
-	},
-
-	parent_project: function (frm) {
-		if (frm.doc.parent_project) {
-			fetch_allowed_activity_types(frm, function () {
-				set_child_link_query(frm);
-				update_all_rows(frm);
-			});
-		} else {
-			frm.allowed_activity_types = [];
-			set_child_link_query(frm);
-			update_all_rows(frm); // clears disallowed values when project is removed
-		}
-	},
-
-	custom_pb_rate: function (frm) {
-		// Keep your convenience bulk-set behaviour (draft only)
-		bulk_set_from_parent_rate(frm);
-	},
-});
-
-frappe.ui.form.on("Timesheet Detail", {
-	time_logs_add: function (frm, cdt, cdn) {
-		// Ensure cache exists before applying rules
-		var ensure = function () {
-			apply_rules_to_row(frm, cdt, cdn);
-			frm.refresh_field("time_logs");
-		};
-		if (frm.allowed_activity_types === undefined) {
-			fetch_allowed_activity_types(frm, function () {
-				set_child_link_query(frm);
-				ensure();
-			});
-		} else {
-			ensure();
-		}
-	},
-});
-
 // --- Total Spent Hrs ---
 frappe.ui.form.on("Timesheet", {
 	employee: function (frm) {
@@ -493,12 +289,13 @@ frappe.ui.form.on("Timesheet Detail", {
 	time_logs_add: update_row_week_of_month,
 });
 
-
 function daily_times_input(frm) {
 	return JSON.stringify({
 		employee: frm.doc.employee,
 		time_logs: (frm.doc.time_logs || []).map((row) => ({
-			name: row.name, from_time: row.from_time, hours: row.hours,
+			name: row.name,
+			from_time: row.from_time,
+			hours: row.hours,
 		})),
 	});
 }
@@ -513,7 +310,8 @@ async function preview_daily_times(frm) {
 	let schedule;
 	try {
 		schedule = await frappe.xcall("opero.api.timesheet.preview_daily_times", {
-			...JSON.parse(input), timesheet_name: frm.is_new?.() ? null : frm.doc.name,
+			...JSON.parse(input),
+			timesheet_name: frm.is_new?.() ? null : frm.doc.name,
 		});
 	} catch (error) {
 		if (request === frm._daily_times_request) frm._daily_times_input = null;
@@ -537,14 +335,17 @@ async function preview_daily_times(frm) {
 
 const schedule_daily_times = frappe.utils.debounce(preview_daily_times, 250);
 frappe.ui.form.on("Timesheet Detail", {
-	from_time: (frm) => { if (!frm._updating_daily_times) schedule_daily_times(frm); },
-	hours: (frm) => { if (!frm._updating_daily_times) schedule_daily_times(frm); },
+	from_time: (frm) => {
+		if (!frm._updating_daily_times) schedule_daily_times(frm);
+	},
+	hours: (frm) => {
+		if (!frm._updating_daily_times) schedule_daily_times(frm);
+	},
 	time_logs_remove: (frm) => schedule_daily_times(frm),
 });
 frappe.ui.form.on("Timesheet", {
 	employee: (frm) => schedule_daily_times(frm),
 });
-
 
 function set_personnel_project_query(frm) {
 	frm.set_query("parent_project", () => ({
@@ -563,14 +364,16 @@ const round_hours = (hours) => Math.round((hours || 0) * 100) / 100;
 async function get_other_hours_on_date(frm, work_date) {
 	const key = [frm.doc.employee, work_date, frm.doc.name].join("|");
 	if (frm._other_day_hours?.key !== key) {
-		const hours = frappe.xcall("opero.api.timesheet.get_other_hours_on_date", {
-			employee: frm.doc.employee,
-			work_date,
-			timesheet_name: frm.is_new() ? null : frm.doc.name,
-		}).catch((error) => {
-			frm._other_day_hours = null;
-			throw error;
-		});
+		const hours = frappe
+			.xcall("opero.api.timesheet.get_other_hours_on_date", {
+				employee: frm.doc.employee,
+				work_date,
+				timesheet_name: frm.is_new() ? null : frm.doc.name,
+			})
+			.catch((error) => {
+				frm._other_day_hours = null;
+				throw error;
+			});
 		frm._other_day_hours = { key, hours };
 	}
 	return frm._other_day_hours.hours;
@@ -578,7 +381,9 @@ async function get_other_hours_on_date(frm, work_date) {
 
 // Show this sheet's hours against everything the person logged that day, on this form only.
 async function show_day_total(frm) {
-	const work_date = (frm.doc.time_logs || []).find((row) => row.from_time)?.from_time?.slice(0, 10);
+	const work_date = (frm.doc.time_logs || [])
+		.find((row) => row.from_time)
+		?.from_time?.slice(0, 10);
 	const total = round_hours(frm.doc.total_hours);
 	let text = String(total);
 	if (work_date && frm.doc.employee) {

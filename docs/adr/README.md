@@ -28,3 +28,4 @@ that the commit message already explains.
 | [0016](0016-frappe-v16.md) | Frappe v16 and standalone Newsletter | Requirements retained; branch policy superseded by ADR-0017 |
 | [0017](0017-v16-main.md) | Make v16 the main development line | Accepted; applied on consolidation merge |
 | [0018](0018-hours-budgets.md) | Hours budgets are baselined, revised by approval, and enforced at every level | Accepted; phase 1 applied |
+| [0019](0019-project-rate-factors.md) | The project owns its rate factor, and costing is a project setting | Accepted |

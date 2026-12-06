@@ -57,6 +57,29 @@ def copy_project_manager(doc, _method=None):
 def on_update_project(doc, _method=None):
 	if doc.has_value_changed("custom_project_manager"):
 		sync_project_manager(doc.name)
+	if doc.get("custom_track_costs"):
+		ensure_rate_factor(doc)
+
+
+def get_rate_factor(project: str | None) -> str | None:
+	"""The project's rate factor when it tracks costs; its personnel rates cost the project's timesheets."""
+	if not project or not frappe.db.get_value("Project", project, "custom_track_costs"):
+		return None
+	return frappe.db.get_value("Activity Type", {"custom_project": project}, "name")
+
+
+def ensure_rate_factor(project) -> str:
+	"""Create the project's rate factor, named after the project, if it has none."""
+	existing = frappe.db.get_value("Activity Type", {"custom_project": project.name}, "name")
+	if existing:
+		return existing
+	rate_name = project.project_name or project.name
+	if frappe.db.exists("Activity Type", {"activity_type": rate_name}):
+		rate_name = f"{rate_name} ({project.name})"
+	rate_factor = frappe.get_doc(
+		{"doctype": "Activity Type", "custom_project": project.name, "activity_type": rate_name}
+	)
+	return rate_factor.insert(ignore_permissions=True).name
 
 
 def sync_project_manager(project: str):
