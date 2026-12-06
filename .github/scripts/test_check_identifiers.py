@@ -65,6 +65,14 @@ class TestCheckIdentifiers(unittest.TestCase):
 		self.assertEqual(check_identifiers.find(["--commit-msg", file.name], self.patterns), [])
 		os.unlink(file.name)
 
+	def test_commit_message_defaults_to_the_one_being_committed(self):
+		with tempfile.NamedTemporaryFile("w", delete=False) as file:
+			file.write("fix: totals\n\nSeen at Acme Example\n")
+		with patch.object(check_identifiers, "git", return_value=f"{file.name}\n") as git:
+			self.assertEqual(check_identifiers.find(["--commit-msg"], self.patterns), ["commit message:3"])
+		git.assert_called_once_with("rev-parse", "--git-path", "COMMIT_EDITMSG")
+		os.unlink(file.name)
+
 
 if __name__ == "__main__":
 	unittest.main()
