@@ -111,10 +111,12 @@ class ContentRepo:
 			return None
 		return base64.b64decode(encoded.replace("\n", ""))
 
-	def get_check_run(self, sha: str, name: str) -> dict | None:
-		"""Latest check run called `name` on commit `sha`, or None before it starts."""
-		payload = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?check_name={quote(name)}")
-		runs = payload.get("check_runs") or []
+	def get_workflow_run(self, sha: str, workflow: str) -> dict | None:
+		"""Latest run of `workflow` (its file name) for commit `sha`, or None before it starts."""
+		payload = self._api(
+			"GET", f"/repos/{self.repo}/actions/workflows/{quote(workflow)}/runs?head_sha={quote(sha)}"
+		)
+		runs = payload.get("workflow_runs") or []
 		return runs[0] if runs else None
 
 	def get_blob_bytes(self, path: str, ref: str) -> bytes | None:

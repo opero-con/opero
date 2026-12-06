@@ -6,17 +6,18 @@ from frappe import _
 from opero.opero_site.github import GithubError
 from opero.opero_site.publish import content_repo_from_conf
 
-# Job name in opero-content's deploy.yml; it fails when the Cloudflare build fails.
-DEPLOY_CHECK = "deploy"
+# opero-content's website workflow; its run fails when the Cloudflare build fails.
+# Read through the Actions API: fine-grained tokens cannot be granted Checks.
+DEPLOY_WORKFLOW = "deploy.yml"
 BUILDING = "Building"
 LIVE = "Live"
 FAILED = "Failed"
 
 
-def website_status_for(check_run: dict | None) -> str:
-	if not check_run or check_run.get("status") != "completed":
+def website_status_for(run: dict | None) -> str:
+	if not run or run.get("status") != "completed":
 		return BUILDING
-	return LIVE if check_run.get("conclusion") == "success" else FAILED
+	return LIVE if run.get("conclusion") == "success" else FAILED
 
 
 def refresh_build_statuses() -> None:
@@ -31,11 +32,11 @@ def refresh_build_statuses() -> None:
 	repo = content_repo_from_conf()
 	for row in rows:
 		try:
-			check_run = repo.get_check_run(row.sha, DEPLOY_CHECK)
+			run = repo.get_workflow_run(row.sha, DEPLOY_WORKFLOW)
 		except GithubError:
 			frappe.log_error(title=_("Could not read website build status"))
 			return
-		settle_deploy(row, website_status_for(check_run), (check_run or {}).get("html_url"))
+		settle_deploy(row, website_status_for(run), (run or {}).get("html_url"))
 
 
 def settle_deploy(row, status: str, build_url: str | None) -> None:
