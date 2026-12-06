@@ -46,9 +46,11 @@ function loadForm(
 				),
 		},
 		xcall: async (method, args) =>
-			method === "opero.api.timesheet.preview_daily_times" ? dailyRequest(args) :
-			method === "opero.api.timesheet.get_other_hours_on_date" ? otherDayHours(args) :
-			method === "opero.api.timesheet.get_allocation_balances"
+			method === "opero.api.timesheet.preview_daily_times"
+				? dailyRequest(args)
+				: method === "opero.api.timesheet.get_other_hours_on_date"
+				? otherDayHours(args)
+				: method === "opero.api.timesheet.get_allocation_balances"
 				? allocationRequest
 					? allocationRequest()
 					: allocationBalances
@@ -127,7 +129,7 @@ test("Timesheet hides report-only and unused fields on the form", async () => {
 
 test("selecting a task starts empty Notes with its subject", async () => {
 	const { handlers, rows, frm } = loadForm();
-	frm.doc.note = "<div class=\"ql-editor read-mode\"><p><br></p></div>";
+	frm.doc.note = '<div class="ql-editor read-mode"><p><br></p></div>';
 	const row = {
 		doctype: "Timesheet Detail",
 		name: "task-note-row",
@@ -149,7 +151,7 @@ test("selecting a task starts empty Notes with its subject", async () => {
 
 test("selecting a task leaves written Notes unchanged", async () => {
 	const { handlers, rows, frm } = loadForm();
-	const note = "<div class=\"ql-editor read-mode\"><p>Meeting Michael</p></div>";
+	const note = '<div class="ql-editor read-mode"><p>Meeting Michael</p></div>';
 	frm.doc.note = note;
 	const row = {
 		doctype: "Timesheet Detail",
@@ -358,20 +360,36 @@ test("week updates from From Time and clears when the date is removed", async ()
 	}
 });
 
-
 test("seven-hour preview keeps one task row and its billing hours", async () => {
 	let request;
 	const { handlers, frm, rows } = loadForm([], null, async (args) => {
 		request = args;
-		return [{ name: "late-entry", from_time: "2026-10-09 08:30:00", to_time: "2026-10-09 15:30:00" }];
+		return [
+			{
+				name: "late-entry",
+				from_time: "2026-10-09 08:30:00",
+				to_time: "2026-10-09 15:30:00",
+			},
+		];
 	});
 	frm.doc.employee = "EMP-1";
 	frm.doc.name = "TS264001";
 	frm.is_new = () => false;
-	const row = { name: "late-entry", doctype: "Timesheet Detail", from_time: "2026-10-09 22:00:00", to_time: "2026-10-10 05:00:00", hours: 7, billing_hours: 7, task: "TASK-1" };
+	const row = {
+		name: "late-entry",
+		doctype: "Timesheet Detail",
+		from_time: "2026-10-09 22:00:00",
+		to_time: "2026-10-10 05:00:00",
+		hours: 7,
+		billing_hours: 7,
+		task: "TASK-1",
+	};
 	frm.doc.time_logs.push(row);
 	rows.set(row.name, row);
-	const handler = handlers.find(({ doctype, events }) => doctype === "Timesheet Detail" && String(events.hours).includes("schedule_daily_times"));
+	const handler = handlers.find(
+		({ doctype, events }) =>
+			doctype === "Timesheet Detail" && String(events.hours).includes("schedule_daily_times")
+	);
 	handler.events.hours(frm);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(row.from_time, "2026-10-09 08:30:00");
@@ -385,28 +403,45 @@ test("seven-hour preview keeps one task row and its billing hours", async () => 
 
 test("scheduling preview ignores an older response after hours change", async () => {
 	const pending = [];
-	const { handlers, frm, rows } = loadForm([], null, () => new Promise((resolve) => pending.push(resolve)));
+	const { handlers, frm, rows } = loadForm(
+		[],
+		null,
+		() => new Promise((resolve) => pending.push(resolve))
+	);
 	frm.doc.employee = "EMP-1";
-	const row = { name: "entry", doctype: "Timesheet Detail", from_time: "2026-10-09 22:00:00", hours: 5 };
+	const row = {
+		name: "entry",
+		doctype: "Timesheet Detail",
+		from_time: "2026-10-09 22:00:00",
+		hours: 5,
+	};
 	frm.doc.time_logs.push(row);
 	rows.set(row.name, row);
-	const handler = handlers.find(({ doctype, events }) => doctype === "Timesheet Detail" && String(events.hours).includes("schedule_daily_times"));
+	const handler = handlers.find(
+		({ doctype, events }) =>
+			doctype === "Timesheet Detail" && String(events.hours).includes("schedule_daily_times")
+	);
 	handler.events.hours(frm);
 	row.hours = 2;
 	handler.events.hours(frm);
-	pending[1]([{ name: "entry", from_time: "2026-10-09 08:00:00", to_time: "2026-10-09 10:00:00" }]);
+	pending[1]([
+		{ name: "entry", from_time: "2026-10-09 08:00:00", to_time: "2026-10-09 10:00:00" },
+	]);
 	await new Promise((resolve) => setImmediate(resolve));
-	pending[0]([{ name: "entry", from_time: "2026-10-09 08:00:00", to_time: "2026-10-09 13:00:00" }]);
+	pending[0]([
+		{ name: "entry", from_time: "2026-10-09 08:00:00", to_time: "2026-10-09 13:00:00" },
+	]);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(row.to_time, "2026-10-09 10:00:00");
 	assert.equal(row.hours, 2);
 });
 
-
 test("Project choices follow the selected personnel and customer", async () => {
 	const { handlers, frm } = loadForm();
 	let query;
-	frm.set_query = (field, handler) => { if (field === "parent_project") query = handler; };
+	frm.set_query = (field, handler) => {
+		if (field === "parent_project") query = handler;
+	};
 	for (const { doctype, events } of handlers)
 		if (doctype === "Timesheet" && events.refresh) await events.refresh(frm);
 	assert.equal(query().filters.employee, undefined);
@@ -419,23 +454,13 @@ test("Project choices follow the selected personnel and customer", async () => {
 	assert.equal(query().filters.employee, "EMP-2");
 });
 
-test("Rate Factor shows only when the project allows a choice", async () => {
-	const { handlers, frm, hiddenFields } = loadForm();
-	const handler = handlers.find(
-		({ doctype, events }) => doctype === "Timesheet" && events.custom_pb_rate
-	);
-
-	frm.allowed_activity_types = ["Standard"];
-	handler.events.refresh(frm);
-	assert.equal(hiddenFields.has("custom_pb_rate"), true);
-
-	frm.allowed_activity_types = ["Standard", "Senior"];
-	handler.events.refresh(frm);
-	assert.equal(hiddenFields.has("custom_pb_rate"), false);
-});
-
 async function dayTotal(otherHours, doc) {
-	const { handlers, frm, displays } = loadForm([], null, async () => [], async () => otherHours);
+	const { handlers, frm, displays } = loadForm(
+		[],
+		null,
+		async () => [],
+		async () => otherHours
+	);
 	Object.assign(frm.doc, doc);
 	const handler = handlers.find(
 		({ doctype, events }) => doctype === "Timesheet" && events.total_hours

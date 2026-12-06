@@ -6,6 +6,7 @@ from datetime import timedelta
 from math import isfinite
 
 import frappe
+from frappe import _
 from frappe.utils import (
 	add_to_date,
 	escape_html,
@@ -17,6 +18,7 @@ from frappe.utils import (
 )
 
 from opero.entity import resolve_company
+from opero.events.project import get_rate_factor
 
 SUBMISSION_CUTOFF_DAY = 3
 SUBMISSION_CUTOFF_BYPASS_ROLES = {"Projects Manager"}
@@ -71,6 +73,17 @@ def use_company_currency(doc, _method=None):
 	currency = company and frappe.db.get_value("Company", company, "default_currency")
 	if currency:
 		doc.currency = currency
+
+
+def set_rate_factors(doc, _method=None):
+	"""Each row is costed by its project's rate factor; a changed rate factor clears the old rates."""
+	if doc.get("_action") == "update_after_submit":
+		return
+	for row in doc.time_logs or []:
+		rate_factor = get_rate_factor(row.project or doc.parent_project)
+		if row.activity_type != rate_factor:
+			row.activity_type = rate_factor
+			row.costing_rate = row.billing_rate = 0
 
 
 def generate_daily_times(doc, _method=None):
@@ -147,7 +160,7 @@ def _set_week_of_month(doc):
 
 
 def before_submit_timesheet(doc, _method=None):
-	_validate_project_rate_factor(doc)
+	_warn_missing_personnel_rates(doc)
 	_validate_submission_cutoff(doc)
 
 
@@ -219,42 +232,23 @@ def _validate_allocated_hours(doc):
 			)
 
 
-def _validate_project_rate_factor(doc):
-	project = doc.parent_project or ""
-	project_name = project
-	if project:
-		project_name = frappe.db.get_value("Project", project, "project_name") or project
-	project_name = _safe_html(project_name)
-
-	allowed = (
-		set(frappe.get_all("Activity Type", filters={"custom_project": project}, pluck="name"))
-		if project
-		else set()
+def _warn_missing_personnel_rates(doc):
+	"""Hours on a costed project with no personnel rate are costed at 0; only the PM can add one."""
+	projects = sorted(
+		{
+			row.project or doc.parent_project
+			for row in doc.time_logs or []
+			if row.activity_type and not (row.costing_rate or row.billing_rate)
+		}
 	)
-	invalid = [
-		str(row.idx)
-		for row in (doc.time_logs or [])
-		if row.activity_type and row.activity_type not in allowed
-	]
-	if invalid:
-		frappe.throw(
-			f"Row(s) {', '.join(invalid)}: Project Rate Factor must belong to project {project_name}."
-		)
-	missing_rows = [str(row.idx or "") for row in (doc.time_logs or []) if not (row.activity_type or "")]
-	if not missing_rows:
+	if not projects:
 		return
-
-	has_any = bool(allowed)
-	if has_any:
-		detail = f"Please pick a Project Rate Factor tied to project <b>{project_name}</b> or set a default."
-	else:
-		detail = (
-			f"No Project Rate Factors are defined for project <b>{project_name}</b>. "
-			"Please create one under the project."
-		)
-	frappe.throw(
-		f"Row(s) {', '.join(missing_rows)}: Project Rate Factor is missing.<br>{detail}",
-		title="Missing Project Rate Factor",
+	frappe.msgprint(
+		_(
+			"{0} has no personnel rate on {1}, so these hours are costed at 0. Ask the PM to add one to the project's rate factor."
+		).format(frappe.bold(doc.employee_name or doc.employee), ", ".join(projects)),
+		title=_("No personnel rate"),
+		indicator="orange",
 	)
 
 
