@@ -8,6 +8,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 
 PICKER = "custom_pb_rate"
 TIMESHEET_FIELD_ORDER = "Timesheet-main-field_order"
+DESCRIPTION = "Warns on timesheet submit about hours with no personnel rate on this project."
 
 
 def execute():
@@ -31,7 +32,7 @@ def add_track_costs():
 					"fieldtype": "Check",
 					"default": "1",
 					"insert_after": "project_details",
-					"description": "Saving creates the project's rate factor; timesheets are costed from its personnel rates.",
+					"description": DESCRIPTION,
 				},
 			]
 		},
