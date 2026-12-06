@@ -13,8 +13,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Full history and tags, so the release report can count changes since the last tag.
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -30,6 +33,12 @@ jobs:
 
       - name: Check ruff formatting
         run: ruff format --check .
+
+      - name: Test the release report
+        run: python -m unittest discover -s .github/scripts
+
+      - name: Report unreleased changes
+        run: python .github/scripts/release_status.py
 
   secrets:
     runs-on: ubuntu-latest
