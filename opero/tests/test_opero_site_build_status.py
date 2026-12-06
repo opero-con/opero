@@ -4,17 +4,17 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from opero.opero_site.build_status import refresh_build_statuses, website_status_for
-from opero.opero_site.github import GithubError
+from opero.opero_site.github import ContentRepo, GithubError
 from opero.opero_site.publish import record_deploy
 
 
-class _FakeChecksRepo:
+class _FakeActionsRepo:
 	def __init__(self, runs=None, error=False):
 		self.runs = runs or {}
 		self.error = error
 		self.asked = []
 
-	def get_check_run(self, sha, name):
+	def get_workflow_run(self, sha, name):
 		self.asked.append((sha, name))
 		if self.error:
 			raise GithubError("GitHub GET failed (403).")
@@ -43,7 +43,7 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 			refresh_build_statuses()
 		return {row.sha: row for row in frappe.get_single("Deploy Center").deploy_log}
 
-	def test_website_status_follows_the_deploy_check(self):
+	def test_website_status_follows_the_deploy_workflow(self):
 		self.assertEqual(website_status_for(None), "Building")
 		self.assertEqual(website_status_for({"status": "in_progress"}), "Building")
 		self.assertEqual(website_status_for({"status": "completed", "conclusion": "success"}), "Live")
@@ -53,7 +53,7 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 	def test_new_deploys_start_building_and_older_rows_keep_their_status(self):
 		self.deploy("aaa")
 		self.refresh(
-			_FakeChecksRepo({"aaa": {"status": "completed", "conclusion": "success", "html_url": "u"}})
+			_FakeActionsRepo({"aaa": {"status": "completed", "conclusion": "success", "html_url": "u"}})
 		)
 		self.deploy("bbb")
 		rows = frappe.get_single("Deploy Center").deploy_log
@@ -66,7 +66,7 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 		self.deploy("bad")
 		self.deploy("good")
 		self.deploy("slow")
-		repo = _FakeChecksRepo(
+		repo = _FakeActionsRepo(
 			{
 				"bad": {
 					"status": "completed",
@@ -86,7 +86,7 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 		self.assertEqual(rows["bad"].build_url, "https://github.com/run/1")
 		self.assertEqual(rows["good"].website_status, "Live")
 		self.assertEqual(rows["slow"].website_status, "Building")
-		self.assertEqual({name for _sha, name in repo.asked}, {"deploy"})
+		self.assertEqual({name for _sha, name in repo.asked}, {"deploy.yml"})
 		alerts = frappe.get_all(
 			"Notification Log", filters={"document_type": "Deploy Center"}, pluck="subject"
 		)
@@ -97,10 +97,32 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 		self.assertEqual(frappe.db.count("Notification Log", {"document_type": "Deploy Center"}), 1)
 		self.assertEqual([sha for sha, _name in repo.asked[3:]], ["slow"])
 
+	def test_deploy_workflow_run_is_read_through_the_actions_api(self):
+		calls = []
+
+		def transport(method, url, json=None):
+			calls.append((method, url))
+			return {"workflow_runs": [{"status": "completed", "conclusion": "success"}]}
+
+		repo = ContentRepo("token", "opero-con/opero-content", transport=transport)
+		self.assertEqual(repo.get_workflow_run("abc", "deploy.yml")["conclusion"], "success")
+		self.assertEqual(
+			calls,
+			[
+				(
+					"GET",
+					"https://api.github.com/repos/opero-con/opero-content/actions/workflows/deploy.yml/runs?head_sha=abc",
+				)
+			],
+		)
+		self.assertIsNone(
+			ContentRepo("t", "r", transport=lambda *a, **k: {}).get_workflow_run("abc", "deploy.yml")
+		)
+
 	def test_github_errors_leave_deploys_building(self):
 		self.deploy("aaa")
 		with patch("opero.opero_site.build_status.frappe.log_error") as log_error:
-			rows = self.refresh(_FakeChecksRepo(error=True))
+			rows = self.refresh(_FakeActionsRepo(error=True))
 		self.assertEqual(rows["aaa"].website_status, "Building")
 		log_error.assert_called_once()
 

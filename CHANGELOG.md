@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Website deploys move from Building to Live or Failed again. The build status is read from the content repository's deploy workflow run, which a fine-grained token can read with Actions read access; the check run it read before needs a permission those tokens cannot have, so every check was refused and logged as an error
+
 ## 0.3.11 — 2026-12-06
 
 ### Fixed
