@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.10 — 2026-12-06
 
 ### Changed
 
+- Projects have a Track costs setting, on for projects that already had a rate factor. Saving a project that tracks costs creates its rate factor, each timesheet row takes the rate factor from its project, and the rate factor picker is gone
 - Every pull request's Quality check reports the code lines and patches unreleased since the last tag, and whether a release is due
 - When a merge to main changes the version, the Tag Release workflow tags it; the GitHub Release is still published from the owner's account
+
+### Fixed
+
+- Timesheets on projects without a rate factor, such as Nicola Greene Consulting's, can be submitted. Hours on a costed project with no personnel rate submit with a warning that they are costed at 0
 
 ## 0.3.9 — 2026-12-05
 
