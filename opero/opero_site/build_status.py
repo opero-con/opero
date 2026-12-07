@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 
 from opero.opero_site.github import GithubError
-from opero.opero_site.publish import content_repo_from_conf
+from opero.opero_site.publish import _require_deploy_permission, content_repo_from_conf
 
 # opero-content's website workflow; its run fails when the Cloudflare build fails.
 # Read through the Actions API: fine-grained tokens cannot be granted Checks.
@@ -37,6 +37,31 @@ def refresh_build_statuses() -> None:
 			frappe.log_error(title=_("Could not read website build status"))
 			return
 		settle_deploy(row, website_status_for(run), (run or {}).get("html_url"))
+
+
+@frappe.whitelist(methods=["POST"])
+def rebuild_deploy(sha: str) -> dict:
+	"""Run a failed deploy's website build again and mark the deploy Building."""
+	_require_deploy_permission()
+	row = frappe.db.get_value(
+		"Deploy Log", {"parent": "Deploy Center", "sha": sha, "website_status": FAILED}, "name"
+	)
+	if not row:
+		frappe.throw(_("Only a deploy whose website build failed can be rebuilt."))
+	repo = content_repo_from_conf()
+	try:
+		run = repo.get_workflow_run(sha, DEPLOY_WORKFLOW)
+		if not run:
+			frappe.throw(_("GitHub has no website build for this deploy."))
+		repo.rerun_workflow_run(run["id"])
+	except GithubError as error:
+		frappe.throw(
+			_(
+				"GitHub refused the rebuild: {0} The content token needs Actions read and write access."
+			).format(error)
+		)
+	frappe.db.set_value("Deploy Log", row, {"website_status": BUILDING, "build_url": run.get("html_url")})
+	return {"website_status": BUILDING, "build_url": run.get("html_url")}
 
 
 def settle_deploy(row, status: str, build_url: str | None) -> None:
