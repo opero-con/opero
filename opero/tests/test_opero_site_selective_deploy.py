@@ -155,6 +155,26 @@ class TestSelectiveDeploy(FrappeTestCase):
 		pending = {row["path"] for row in desk_pending_entries() if row["group"] == "Publications"}
 		self.assertEqual(pending, {"content/publications/trainee-draft.md"})
 
+	def test_pending_rows_carry_their_record_website_status(self):
+		live = make_live_publication("Live Article")
+		make_publication("New Article")
+		live.show_on_website = 0
+		live.save(ignore_permissions=True)
+		notify_pending_website_changes(live, "on_update")
+
+		statuses = {
+			row["path"]: row["website_status"]
+			for row in desk_pending_entries()
+			if row["group"] == "Publications"
+		}
+		self.assertEqual(
+			statuses,
+			{
+				"content/publications/new-article.md": "To publish",
+				"content/publications/live-article.md": "To unpublish",
+			},
+		)
+
 	def test_deploy_document_refuses_non_content_doctypes(self):
 		with self.assertRaises(frappe.ValidationError):
 			deploy_document("ToDo", "anything")

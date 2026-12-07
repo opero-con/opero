@@ -125,6 +125,7 @@ class TestOperoSitePublish(FrappeTestCase):
 					"doctype": None,
 					"docname": None,
 					"is_single": False,
+					"website_status": "",
 				},
 				{
 					"path": "content/publications/old-update.md",
@@ -134,6 +135,7 @@ class TestOperoSitePublish(FrappeTestCase):
 					"doctype": None,
 					"docname": None,
 					"is_single": False,
+					"website_status": "",
 				},
 			],
 		)
@@ -183,6 +185,7 @@ class TestOperoSitePublish(FrappeTestCase):
 			"doctype": "Publication",
 			"docname": doc.name,
 			"is_single": False,
+			"website_status": "To publish",
 		}
 		self.assertIn(expected, desk_pending_entries())
 		payload = preview_pending()

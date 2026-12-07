@@ -1,3 +1,7 @@
+// Deploy Center: pending website changes, selection, and deploying the selected files.
+// Deploy history and build status live in opero_site_deploy_history.js.
+/* global renderHistory, commitLink */
+
 frappe.ui.form.on("Deploy Center", {
 	refresh(frm) {
 		frm.disable_save();
@@ -15,88 +19,326 @@ frappe.ui.form.on("Deploy Center", {
 
 const PROGRESS_EVENT = "opero_site_progress";
 const PENDING_EVENT = "opero_site_pending";
+const GROUP_ORDER = ["Site pages", "Publications", "Team", "Enterprises", "Partners", "Other"];
+const PUBLISH_STATUS_COLORS = {
+	"To publish": "blue",
+	"To update": "orange",
+	"To unpublish": "red",
+	Published: "green",
+};
+const STATUS_FILTERS = ["To publish", "To update", "To unpublish"];
 
-function renderHistory(frm) {
-	const rows = frm.doc.deploy_log || [];
-	const wrap = frm.get_field("history_html").$wrapper;
-	if (!rows.length) {
-		wrap.html(`<p class="text-muted">${__("No deploys yet.")}</p>`);
+function renderPending(frm, wrap, payload) {
+	const files = (payload && payload.files) || [];
+	const pending = new Set(files.map((row) => row.path));
+	frm._opero_selected = new Set(
+		[...(frm._opero_selected || [])].filter((path) => pending.has(path))
+	);
+	frm._opero_collapsed = frm._opero_collapsed || new Set();
+	if (!files.length) {
+		wrap.html(
+			`<p class="text-muted">${frappe.utils.escape_html(
+				payload.message || __("Nothing due.")
+			)}</p>`
+		);
+		updateSelectionUi(frm, wrap, files);
 		return;
 	}
-	const items = rows
-		.map((row) => {
-			const when = frappe.datetime.comment_when(row.deployed_on);
-			const who = deployedByLabel(row.deployed_by);
-			const count = Number(row.file_count || 0);
-			const files = count === 1 ? __("1 file") : __("{0} files", [count]);
-			const parts = [when];
-			if (who) {
-				parts.push(frappe.utils.escape_html(who));
-			}
-			parts.push(frappe.utils.escape_html(files));
-			parts.push(commitLink(row.commit_url, row.sha));
-			const status = websiteStatusPill(row);
-			if (status) {
-				parts.push(status);
-			}
-			return `<li>${parts.join(" · ")}</li>`;
-		})
+	wrap.html(
+		`${pendingToolbarHtml(files.length)}${pendingGroupsHtml(frm, files)}${deployBarHtml()}`
+	);
+	bindPendingRowClicks(frm, wrap, files);
+	updateSelectionUi(frm, wrap, files);
+}
+
+function pendingToolbarHtml(count) {
+	const options = STATUS_FILTERS.map(
+		(status) => `<option value="${status}">${__(status)}</option>`
+	).join("");
+	return `<div class="opero-pending-toolbar">
+		<span class="opero-pending-toolbar__count">${
+			count === 1 ? __("1 change") : __("{0} changes", [count])
+		}</span>
+		<select class="form-control input-xs opero-pending-filter"><option value="">${__(
+			"All"
+		)}</option>${options}</select>
+		<input type="search" class="form-control input-xs opero-pending-search" placeholder="${__(
+			"Search title or file"
+		)}">
+		<label class="opero-pending-toolbar__all"><input type="checkbox" class="opero-pending-select-all"> ${__(
+			"Select all"
+		)}</label>
+	</div>`;
+}
+
+function pendingGroupsHtml(frm, files) {
+	const groups = {};
+	for (const row of files) {
+		const group = row.group || "Other";
+		(groups[group] = groups[group] || []).push(row);
+	}
+	const order = (name) =>
+		GROUP_ORDER.includes(name) ? GROUP_ORDER.indexOf(name) : GROUP_ORDER.length;
+	return Object.keys(groups)
+		.sort((a, b) => order(a) - order(b))
+		.map((name) => pendingGroupHtml(frm, name, groups[name]))
 		.join("");
-	wrap.html(`${failedDeployWarning(rows[0])}<ol>${items}</ol>`);
 }
 
-const WEBSITE_STATUS_COLORS = { Building: "orange", Live: "green", Failed: "red" };
+function pendingGroupHtml(frm, name, rows) {
+	const group = frappe.utils.escape_html(name);
+	const collapsed = frm._opero_collapsed.has(name) ? " is-collapsed" : "";
+	const items = rows
+		.slice()
+		.sort((a, b) => (a.title || a.path).localeCompare(b.title || b.path))
+		.map((row) => pendingRowHtml(row, frm._opero_selected.has(row.path)))
+		.join("");
+	return `<div class="opero-pending-group${collapsed}" data-group="${group}">
+		<div class="opero-pending-group__head">
+			<a href="#" class="opero-pending-toggle opero-pending-group__title">${frappe.utils.escape_html(
+				__(name)
+			)} (${rows.length})</a>
+			<label class="small"><input type="checkbox" class="opero-pending-select-group" data-group="${group}"> ${__(
+		"Select group"
+	)}</label>
+		</div>
+		<ul>${items}</ul>
+	</div>`;
+}
 
-function websiteStatusPill(row) {
-	const color = WEBSITE_STATUS_COLORS[row.website_status];
-	if (!color) {
+function pendingRowHtml(row, isSelected = false) {
+	const action = row.action === "delete" ? __("Remove") : __("Update");
+	const title = frappe.utils.escape_html(row.title || row.path);
+	const path = frappe.utils.escape_html(row.path);
+	const status = frappe.utils.escape_html(row.website_status || "");
+	const search = frappe.utils.escape_html(`${row.title || ""} ${row.path}`.toLowerCase());
+	const checked = isSelected ? " checked" : "";
+	const checkbox = `<input type="checkbox" class="opero-pending-select" data-path="${path}"${checked}>`;
+	const links = [
+		frappe.utils.escape_html(action),
+		`<a href="#" class="opero-pending-diff" data-path="${path}">${__("Show changes")}</a>`,
+	];
+	const open = openRecordLink(row);
+	if (open) {
+		links.push(open);
+	}
+	if (row.path.startsWith("content/") && row.path.endsWith(".md")) {
+		links.push(
+			`<a href="#" class="small opero-pending-load" data-path="${path}" data-title="${title}">${__(
+				"Load from website"
+			)}</a>`
+		);
+	}
+	return `<li class="opero-pending-row" data-status="${status}" data-search="${search}">
+		<label class="opero-pending-row__main">${checkbox} ${publishStatusPill(
+		row.website_status
+	)} <strong>${title}</strong></label>
+		<span class="opero-pending-row__path text-muted small">${path}</span>
+		<div class="opero-pending-row__actions small text-muted">${links.join(" · ")}</div>
+		<div class="opero-pending-row__diff" hidden></div>
+	</li>`;
+}
+
+function publishStatusPill(status) {
+	const color = PUBLISH_STATUS_COLORS[status];
+	return color
+		? `<span class="indicator-pill ${color}">${frappe.utils.escape_html(__(status))}</span>`
+		: "";
+}
+
+function openRecordLink(row) {
+	if (!row.doctype || (!row.is_single && !row.docname)) {
 		return "";
 	}
-	const label = frappe.utils.escape_html(__(row.website_status));
-	const pill = `<span class="indicator-pill ${color}">${label}</span>`;
-	if (!row.build_url) {
-		return pill;
-	}
-	const href = frappe.utils.escape_html(row.build_url);
-	return `<a href="${href}" target="_blank" rel="noopener">${pill}</a>`;
+	const doctype = frappe.utils.escape_html(row.doctype);
+	const docname = row.is_single
+		? ""
+		: ` data-docname="${frappe.utils.escape_html(row.docname)}"`;
+	return `<a href="#" class="opero-pending-open" data-doctype="${doctype}"${docname}>${__(
+		"Open record"
+	)} ↗</a>`;
 }
 
-function failedDeployWarning(latest) {
-	if (latest.website_status !== "Failed") {
+function deployBarHtml() {
+	return `<div class="opero-deploy-bar" hidden>
+		<span class="opero-deploy-bar__summary"></span>
+		<button class="btn btn-xs btn-default opero-deploy-bar__clear">${__("Clear")}</button>
+		<button class="btn btn-xs btn-primary opero-deploy-bar__deploy">${__("Review and deploy")}</button>
+	</div>`;
+}
+
+function rowMatches(row, status, query) {
+	if (status && row.website_status !== status) {
+		return false;
+	}
+	const text = `${row.title || ""} ${row.path}`.toLowerCase();
+	return !query || text.includes(query.toLowerCase());
+}
+
+function selectionSummary(files, selected) {
+	const chosen = files.filter((row) => selected.has(row.path));
+	if (!chosen.length) {
 		return "";
 	}
-	const message = __(
-		"The last deploy did not reach the website. The site still shows the previous version; open the build log for the reason."
-	);
-	return `<div class="alert alert-danger">${frappe.utils.escape_html(message)}</div>`;
+	const removals = chosen.filter((row) => row.action === "delete").length;
+	return __("{0} selected · {1}", [
+		chosen.length,
+		changeCounts(chosen.length - removals, removals),
+	]);
 }
 
-function deployedByLabel(user) {
-	if (!user) {
-		return "";
+function changeCounts(updates, removals) {
+	const parts = [];
+	if (updates) {
+		parts.push(updates === 1 ? __("1 update") : __("{0} updates", [updates]));
 	}
-	return (frappe.user_info(user) || {}).fullname || user;
+	if (removals) {
+		parts.push(removals === 1 ? __("1 removal") : __("{0} removals", [removals]));
+	}
+	return parts.join(", ");
 }
 
-function shortSha(sha, url) {
-	const fromSha = String(sha || "").trim();
-	if (fromSha) {
-		return fromSha.slice(0, 7);
+function updateSelectionUi(frm, wrap, files) {
+	const count = frm._opero_selected.size;
+	if (frm.page && frm.page.set_primary_action && frm.has_perm && frm.has_perm("write")) {
+		const label = count ? __("Deploy {0} selected", [count]) : __("Deploy selected");
+		frm.page.set_primary_action(label, () => reviewSelectedDeploy(frm));
 	}
-	const path = String(url || "").split("/").pop() || "";
-	return path.slice(0, 7);
+	const bar = wrap.find(".opero-deploy-bar");
+	bar.prop("hidden", !count);
+	bar.find(".opero-deploy-bar__summary").text(selectionSummary(files, frm._opero_selected));
+	wrap.find(".opero-pending-select").each((_index, el) => {
+		el.checked = frm._opero_selected.has($(el).data("path"));
+	});
+	wrap.find(".opero-pending-select-group").each((_index, el) => {
+		const boxes = $(el)
+			.closest(".opero-pending-group")
+			.find(".opero-pending-row:not(.is-hidden) .opero-pending-select");
+		el.checked = boxes.length > 0 && boxes.toArray().every((box) => box.checked);
+	});
 }
 
-function commitLink(url, sha) {
-	const href = frappe.utils.escape_html(url || "");
-	const abbrev = shortSha(sha, url);
-	const label = frappe.utils.escape_html(
-		abbrev ? __("commit {0}", [abbrev]) : __("commit")
-	);
-	if (!href || !abbrev) {
-		return label;
+function setSelected(frm, paths, selected) {
+	for (const path of paths) {
+		if (selected) {
+			frm._opero_selected.add(path);
+		} else {
+			frm._opero_selected.delete(path);
+		}
 	}
-	return `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
+}
+
+function visiblePaths(scope) {
+	return scope
+		.find(".opero-pending-row:not(.is-hidden) .opero-pending-select")
+		.toArray()
+		.map((el) => $(el).data("path"));
+}
+
+function applyPendingFilter(wrap) {
+	const status = wrap.find(".opero-pending-filter").val() || "";
+	const query = (wrap.find(".opero-pending-search").val() || "").trim();
+	wrap.find(".opero-pending-row").each((_index, el) => {
+		const row = $(el);
+		const matches = rowMatches(
+			{ website_status: row.data("status"), title: row.data("search"), path: "" },
+			status,
+			query
+		);
+		row.toggleClass("is-hidden", !matches);
+	});
+	wrap.find(".opero-pending-group").each((_index, el) => {
+		const group = $(el);
+		group.toggleClass("is-hidden", !group.find(".opero-pending-row:not(.is-hidden)").length);
+	});
+}
+
+function bindPendingRowClicks(frm, wrap, files) {
+	const changed = () => updateSelectionUi(frm, wrap, files);
+	wrap.find(".opero-pending-select").on("change", (e) => {
+		setSelected(frm, [$(e.currentTarget).data("path")], e.currentTarget.checked);
+		changed();
+	});
+	wrap.find(".opero-pending-select-group").on("change", (e) => {
+		setSelected(
+			frm,
+			visiblePaths($(e.currentTarget).closest(".opero-pending-group")),
+			e.currentTarget.checked
+		);
+		changed();
+	});
+	wrap.find(".opero-pending-select-all").on("change", (e) => {
+		setSelected(frm, visiblePaths(wrap), e.currentTarget.checked);
+		changed();
+	});
+	wrap.find(".opero-deploy-bar__clear").on("click", () => {
+		frm._opero_selected = new Set();
+		wrap.find(".opero-pending-select-all").prop("checked", false);
+		changed();
+	});
+	wrap.find(".opero-deploy-bar__deploy").on("click", () => reviewSelectedDeploy(frm));
+	wrap.find(".opero-pending-filter, .opero-pending-search").on("input change", () => {
+		applyPendingFilter(wrap);
+		changed();
+	});
+	wrap.find(".opero-pending-toggle").on("click", (e) => {
+		e.preventDefault();
+		const group = $(e.currentTarget).closest(".opero-pending-group");
+		group.toggleClass("is-collapsed");
+		setCollapsed(frm, group.data("group"), group.hasClass("is-collapsed"));
+	});
+	bindPendingLinks(frm, wrap);
+}
+
+function setCollapsed(frm, group, collapsed) {
+	if (collapsed) {
+		frm._opero_collapsed.add(group);
+	} else {
+		frm._opero_collapsed.delete(group);
+	}
+}
+
+function bindPendingLinks(frm, wrap) {
+	wrap.find(".opero-pending-diff").on("click", (e) => {
+		e.preventDefault();
+		const link = $(e.currentTarget);
+		toggleInlineDiff(
+			link.closest(".opero-pending-row").find(".opero-pending-row__diff"),
+			link.data("path")
+		);
+	});
+	wrap.find(".opero-pending-load").on("click", (e) => {
+		e.preventDefault();
+		const el = $(e.currentTarget);
+		loadFileFromWebsite(frm, el.data("path"), el.data("title"));
+	});
+	wrap.find(".opero-pending-open").on("click", (e) => {
+		e.preventDefault();
+		const el = $(e.currentTarget);
+		if (el.data("docname")) {
+			frappe.set_route("Form", el.data("doctype"), el.data("docname"));
+		} else {
+			frappe.set_route("Form", el.data("doctype"));
+		}
+	});
+}
+
+function toggleInlineDiff(box, path) {
+	if (!box.prop("hidden")) {
+		box.prop("hidden", true);
+		return;
+	}
+	box.prop("hidden", false).html(`<p class="text-muted">${__("Loading...")}</p>`);
+	frappe.call({
+		method: "opero.opero_site.publish.preview_content_diff",
+		args: { path },
+		callback(r) {
+			box.html(renderDiffHtml(r.message || {}));
+		},
+		error() {
+			box.html(`<p class="text-danger">${__("Could not load the diff.")}</p>`);
+		},
+	});
 }
 
 function setBusy(frm, busy) {
@@ -114,7 +356,9 @@ function showProgress(wrap, label) {
 		<div class="progress" style="height: 8px;">
 			<div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%;"></div>
 		</div>
-		<p class="text-muted opero-deploy-label" style="margin-top: 8px;">${frappe.utils.escape_html(label)}</p>
+		<p class="text-muted opero-deploy-label" style="margin-top: 8px;">${frappe.utils.escape_html(
+			label
+		)}</p>
 	</div>`);
 }
 
@@ -144,93 +388,6 @@ function bindProgress(wrap) {
 	};
 }
 
-const GROUP_ORDER = ["Site pages", "Publications", "Team", "Enterprises", "Other"];
-
-function renderPending(frm, wrap, payload) {
-	const files = (payload && payload.files) || [];
-	const pending = new Set(files.map((row) => row.path));
-	frm._opero_selected = new Set([...(frm._opero_selected || [])].filter((path) => pending.has(path)));
-	if (!files.length) {
-		wrap.html(`<p class="text-muted">${frappe.utils.escape_html(payload.message || __("Nothing due."))}</p>`);
-		return;
-	}
-	const groups = {};
-	for (const row of files) {
-		const group = row.group || __("Other");
-		(groups[group] = groups[group] || []).push(row);
-	}
-	const names = Object.keys(groups).sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
-	const sections = names
-		.map((name) => {
-			const items = groups[name]
-				.slice()
-				.sort((a, b) => (a.title || a.path).localeCompare(b.title || b.path))
-				.map((row) => `<li>${pendingRowHtml(row, frm._opero_selected.has(row.path))}</li>`)
-				.join("");
-			return `<div class="opero-pending-group">
-				<p class="opero-pending-group__title">${frappe.utils.escape_html(__(name))}</p>
-				<ul>${items}</ul>
-			</div>`;
-		})
-		.join("");
-	wrap.html(sections);
-	bindPendingRowClicks(frm, wrap);
-}
-
-function pendingRowHtml(row, isSelected = false) {
-	const action = row.action === "delete" ? __("Remove") : __("Update");
-	const title = frappe.utils.escape_html(row.title || row.path);
-	const path = frappe.utils.escape_html(row.path);
-	const diffLink = `<a href="#" class="opero-pending-diff" data-path="${path}">${title}</a>`;
-	let openLink = "";
-	if (row.is_single && row.doctype) {
-		const doctype = frappe.utils.escape_html(row.doctype);
-		openLink = ` <a href="#" class="text-muted opero-pending-open" data-doctype="${doctype}" title="${__("Open record")}">↗</a>`;
-	} else if (row.doctype && row.docname) {
-		const doctype = frappe.utils.escape_html(row.doctype);
-		const docname = frappe.utils.escape_html(row.docname);
-		openLink = ` <a href="#" class="text-muted opero-pending-open" data-doctype="${doctype}" data-docname="${docname}" title="${__("Open record")}">↗</a>`;
-	}
-	let loadLink = "";
-	if (row.path.startsWith("content/") && row.path.endsWith(".md")) {
-		loadLink = ` <a href="#" class="small opero-pending-load" data-path="${path}" data-title="${title}">${__("Load from website")}</a>`;
-	}
-	const checked = isSelected ? " checked" : "";
-	const checkbox = `<input type="checkbox" class="opero-pending-select" data-path="${path}"${checked}>`;
-	return `<label>${checkbox} <strong>${frappe.utils.escape_html(action)}</strong></label> ${diffLink}${openLink}${loadLink}`;
-}
-
-function bindPendingRowClicks(frm, wrap) {
-	wrap.find(".opero-pending-select").on("change", (e) => {
-		const el = $(e.currentTarget);
-		if (el.prop("checked")) {
-			frm._opero_selected.add(el.data("path"));
-		} else {
-			frm._opero_selected.delete(el.data("path"));
-		}
-	});
-	wrap.find(".opero-pending-diff").on("click", (e) => {
-		e.preventDefault();
-		showContentDiff($(e.currentTarget).data("path"));
-	});
-	wrap.find(".opero-pending-load").on("click", (e) => {
-		e.preventDefault();
-		const el = $(e.currentTarget);
-		loadFileFromWebsite(frm, el.data("path"), el.data("title"));
-	});
-	wrap.find(".opero-pending-open").on("click", (e) => {
-		e.preventDefault();
-		const el = $(e.currentTarget);
-		const doctype = el.data("doctype");
-		const docname = el.data("docname");
-		if (docname) {
-			frappe.set_route("Form", doctype, docname);
-		} else {
-			frappe.set_route("Form", doctype);
-		}
-	});
-}
-
 function diffLineClass(line) {
 	if (line.startsWith("+")) {
 		return "is-add";
@@ -250,45 +407,43 @@ function renderDiffHtml(payload) {
 	}
 	if (payload.is_new) {
 		const lines = (payload.diff || [])
-			.map((line) => `<div class="opero-diff__line is-add">+ ${frappe.utils.escape_html(line)}</div>`)
+			.map(
+				(line) =>
+					`<div class="opero-diff__line is-add">+ ${frappe.utils.escape_html(
+						line
+					)}</div>`
+			)
 			.join("");
 		return `<div class="opero-diff">${lines}</div>`;
 	}
 	if (payload.is_delete) {
 		const lines = (payload.diff || [])
-			.map((line) => `<div class="opero-diff__line is-del">- ${frappe.utils.escape_html(line)}</div>`)
+			.map(
+				(line) =>
+					`<div class="opero-diff__line is-del">- ${frappe.utils.escape_html(
+						line
+					)}</div>`
+			)
 			.join("");
 		return `<div class="opero-diff">${lines}</div>`;
 	}
-	const lines = (payload.diff || []).filter((line) => !line.startsWith("---") && !line.startsWith("+++"));
+	const lines = (payload.diff || []).filter(
+		(line) => !line.startsWith("---") && !line.startsWith("+++")
+	);
 	if (!lines.length) {
-		return `<p class="text-muted">${frappe.utils.escape_html(payload.message || __("No differences."))}</p>`;
+		return `<p class="text-muted">${frappe.utils.escape_html(
+			payload.message || __("No differences.")
+		)}</p>`;
 	}
 	const rendered = lines
-		.map((line) => `<div class="opero-diff__line ${diffLineClass(line)}">${frappe.utils.escape_html(line)}</div>`)
+		.map(
+			(line) =>
+				`<div class="opero-diff__line ${diffLineClass(line)}">${frappe.utils.escape_html(
+					line
+				)}</div>`
+		)
 		.join("");
 	return `<div class="opero-diff">${rendered}</div>`;
-}
-
-function showContentDiff(path) {
-	const dialog = new frappe.ui.Dialog({
-		title: __("Pending change"),
-		fields: [{ fieldtype: "HTML", fieldname: "diff" }],
-	});
-	dialog.fields_dict.diff.$wrapper.html(`<p class="text-muted">${__("Loading...")}</p>`);
-	dialog.show();
-	frappe.call({
-		method: "opero.opero_site.publish.preview_content_diff",
-		args: { path },
-		callback(r) {
-			const payload = r.message || {};
-			dialog.set_title(payload.title || path);
-			dialog.fields_dict.diff.$wrapper.html(renderDiffHtml(payload));
-		},
-		error() {
-			dialog.fields_dict.diff.$wrapper.html(`<p class="text-danger">${__("Could not load the diff.")}</p>`);
-		},
-	});
 }
 
 function bindPendingPush(frm) {
@@ -355,7 +510,9 @@ function loadPending(frm) {
 		},
 		error() {
 			setBusy(frm, false);
-			wrap.html(`<p class="text-danger">${__("Could not load pending website changes.")}</p>`);
+			wrap.html(
+				`<p class="text-danger">${__("Could not load pending website changes.")}</p>`
+			);
 			applyPendingQueue(frm);
 		},
 	});
@@ -404,22 +561,32 @@ function reviewSelectedDeploy(frm) {
 		freeze_message: __("Checking the public site repository..."),
 		callback(r) {
 			const payload = r.message || {};
-			frappe.confirm(selectedDeployMessage(payload.files || []), () => deploySelected(frm, payload.paths));
+			frappe.confirm(selectedDeployMessage(payload.files || [], paths), () =>
+				deploySelected(frm, payload.paths)
+			);
 		},
 	});
 }
 
-function selectedDeployMessage(files) {
+function selectedDeployMessage(files, selectedPaths = []) {
 	if (!files.length) {
-		return __("The website already matches the selected records. Deploying marks them up to date.");
+		return __(
+			"The website already matches the selected records. Deploying marks them up to date."
+		);
 	}
-	const rows = files
-		.map((row) => {
-			const action = row.action === "delete" ? __("Remove") : __("Update");
-			return `<li>${action}: ${frappe.utils.escape_html(row.title || row.path)}</li>`;
-		})
-		.join("");
-	return `${__("Deploy only these changes to the website? Unselected changes stay queued.")}<ul>${rows}</ul>`;
+	const removals = files.filter((row) => row.action === "delete").length;
+	const counts = changeCounts(files.length - removals, removals);
+	let message = __("Deploy {0} to the website? Unselected changes stay queued.", [counts]);
+	const selected = new Set(selectedPaths);
+	const added = files.filter((row) => !selected.has(row.path)).length;
+	if (selectedPaths.length && added) {
+		message += ` ${
+			added === 1
+				? __("This includes 1 file a rename left behind.")
+				: __("This includes {0} files a rename left behind.", [added])
+		}`;
+	}
+	return message;
 }
 
 function deploySelected(frm, paths) {
@@ -439,8 +606,13 @@ function deploySelected(frm, paths) {
 				frappe.msgprint({
 					title: __("Sent to website"),
 					indicator: "green",
-					message: `${commitLink(payload.commit_url, payload.sha)}<br>${frappe.utils.escape_html(
-						__("The website is building. Deploy Center shows when it is live, usually within a few minutes.")
+					message: `${commitLink(
+						payload.commit_url,
+						payload.sha
+					)}<br>${frappe.utils.escape_html(
+						__(
+							"The website is building. Deploy Center shows when it is live, usually within a few minutes."
+						)
 					)}`,
 				});
 				frm.reload_doc();
@@ -462,9 +634,10 @@ function loadFileFromWebsite(frm, path, title) {
 		return;
 	}
 	frappe.confirm(
-		__("Replace {0} in Desk with the version on the website? Desk changes to it that are not deployed are lost. Other pending changes stay.", [
-			`<strong>${frappe.utils.escape_html(title || path)}</strong>`,
-		]),
+		__(
+			"Replace {0} in Desk with the version on the website? Desk changes to it that are not deployed are lost. Other pending changes stay.",
+			[`<strong>${frappe.utils.escape_html(title || path)}</strong>`]
+		),
 		() => {
 			setBusy(frm, true);
 			frappe.call({
@@ -474,7 +647,9 @@ function loadFileFromWebsite(frm, path, title) {
 				freeze_message: __("Loading from the website..."),
 				callback(r) {
 					setBusy(frm, false);
-					const files = (frm._opero_pending_files || []).filter((row) => row.path !== path);
+					const files = (frm._opero_pending_files || []).filter(
+						(row) => row.path !== path
+					);
 					frm._opero_pending_files = files;
 					renderPending(frm, frm.get_field("pending_html").$wrapper, { files });
 					frappe.show_alert({ message: (r.message || {}).message, indicator: "green" });
@@ -492,7 +667,9 @@ function loadAllFromWebsite(frm) {
 		return;
 	}
 	frappe.confirm(
-		__("Load every changed file from the website? Desk changes that are not deployed are lost for each record the website changes. Extra personnel on this site are kept."),
+		__(
+			"Load every changed file from the website? Desk changes that are not deployed are lost for each record the website changes. Extra personnel on this site are kept."
+		),
 		() => {
 			setBusy(frm, true);
 			frappe.call({

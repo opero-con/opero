@@ -55,6 +55,16 @@ def apply_publish_status(doc, *, default: str = DRAFT) -> None:
 	doc.show_on_website = 1 if is_on_site(doc) else 0
 
 
+def get_record_publish_status(doctype: str, docname: str | None = None) -> str:
+	"""Website status of a record, or of a single when no name is given; empty for other doctypes."""
+	field = publish_status_field(doctype)
+	if not frappe.get_meta(doctype).has_field(field):
+		return ""
+	if docname:
+		return cstr(frappe.db.get_value(doctype, docname, field))
+	return cstr(frappe.db.get_single_value(doctype, field))
+
+
 def status_for_publish(publish, saved_status: str) -> str:
 	"""Status after the Publish box is set, given the last saved status."""
 	is_live = saved_status in LIVE
