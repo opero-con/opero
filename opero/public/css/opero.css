@@ -36,25 +36,118 @@
   font-weight: 600;
 }
 
+.opero-pending-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.opero-pending-toolbar__count {
+  font-weight: 600;
+  margin-right: auto;
+}
+
+.opero-pending-toolbar .form-control {
+  width: auto;
+  min-width: 160px;
+}
+
+.opero-pending-toolbar__all,
+.opero-pending-group label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
 .opero-pending-group + .opero-pending-group {
-  margin-top: 12px;
+  margin-top: 16px;
+}
+
+.opero-pending-group__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 4px;
+}
+
+.opero-pending-group__title {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.opero-pending-group__title::before {
+  content: "▾ ";
+}
+
+.opero-pending-group.is-collapsed .opero-pending-group__title::before {
+  content: "▸ ";
+}
+
+.opero-pending-group.is-collapsed ul,
+.opero-pending-group.is-hidden,
+.opero-pending-row.is-hidden {
+  display: none;
 }
 
 .opero-pending-group ul {
   list-style: none;
   padding-left: 0;
-}
-
-.opero-pending-group label {
-  display: inline;
   margin: 0;
 }
 
-.opero-pending-group__title {
-  margin: 0 0 4px;
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-  color: var(--text-muted);
+.opero-pending-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.opero-pending-row__path {
+  margin-left: 8px;
+}
+
+.opero-pending-row__actions {
+  margin: 2px 0 0 24px;
+}
+
+.opero-pending-row__diff {
+  margin: 8px 0 0 24px;
+}
+
+.opero-deploy-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: var(--card-bg, var(--fg-color));
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.opero-deploy-bar[hidden] {
+  display: none;
+}
+
+.opero-deploy-bar__summary {
+  margin-right: auto;
+}
+
+.opero-history {
+  list-style: none;
+  padding-left: 0;
+}
+
+.opero-history li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-color);
 }
 
 .opero-diff {

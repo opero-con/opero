@@ -19,6 +19,7 @@ from opero.opero_site.publish_status import (
 	PUBLISHED,
 	QUEUED,
 	TO_UNPUBLISH,
+	get_record_publish_status,
 	is_on_site,
 	is_queued,
 	is_to_unpublish,
@@ -160,7 +161,13 @@ def content_label_for(path: str) -> dict:
 
 
 def _enrich_pending(rows: list[dict]) -> list[dict]:
-	return [{**row, **content_label_for(row["path"])} for row in rows]
+	return [_with_label(row) for row in rows]
+
+
+def _with_label(row: dict) -> dict:
+	label = content_label_for(row["path"])
+	status = get_record_publish_status(label["doctype"], label["docname"]) if label["doctype"] else ""
+	return {**row, **label, "website_status": status}
 
 
 def _doc_is_ready(doc) -> bool:
