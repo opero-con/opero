@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from opero.opero_site.build_status import refresh_build_statuses, website_status_for
+from opero.opero_site.build_status import rebuild_deploy, refresh_build_statuses, website_status_for
 from opero.opero_site.github import ContentRepo, GithubError
 from opero.opero_site.publish import record_deploy
 
@@ -13,12 +13,16 @@ class _FakeActionsRepo:
 		self.runs = runs or {}
 		self.error = error
 		self.asked = []
+		self.reruns = []
 
 	def get_workflow_run(self, sha, name):
 		self.asked.append((sha, name))
 		if self.error:
 			raise GithubError("GitHub GET failed (403).")
 		return self.runs.get(sha)
+
+	def rerun_workflow_run(self, run_id):
+		self.reruns.append(run_id)
 
 
 class TestOperoSiteBuildStatus(FrappeTestCase):
@@ -125,6 +129,35 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 			rows = self.refresh(_FakeActionsRepo(error=True))
 		self.assertEqual(rows["aaa"].website_status, "Building")
 		log_error.assert_called_once()
+
+	def rebuild(self, repo, sha):
+		with patch("opero.opero_site.build_status.content_repo_from_conf", return_value=repo):
+			return rebuild_deploy(sha)
+
+	def test_rebuild_reruns_a_failed_build_and_marks_it_building(self):
+		self.deploy("bad")
+		frappe.db.set_value("Deploy Log", {"sha": "bad"}, "website_status", "Failed")
+		repo = _FakeActionsRepo(
+			{"bad": {"id": 42, "status": "completed", "html_url": "https://github.com/run/42"}}
+		)
+		self.assertEqual(self.rebuild(repo, "bad")["website_status"], "Building")
+		self.assertEqual(repo.reruns, [42])
+		row = frappe.db.get_value("Deploy Log", {"sha": "bad"}, ["website_status", "build_url"], as_dict=True)
+		self.assertEqual((row.website_status, row.build_url), ("Building", "https://github.com/run/42"))
+
+	def test_rebuild_refuses_deploys_that_did_not_fail(self):
+		self.deploy("aaa")
+		repo = _FakeActionsRepo({"aaa": {"id": 7}})
+		with self.assertRaisesRegex(frappe.ValidationError, "Only a deploy whose website build failed"):
+			self.rebuild(repo, "aaa")
+		self.assertEqual(repo.reruns, [])
+
+	def test_rebuild_names_the_missing_token_permission(self):
+		self.deploy("bad")
+		frappe.db.set_value("Deploy Log", {"sha": "bad"}, "website_status", "Failed")
+		with self.assertRaisesRegex(frappe.ValidationError, "Actions read and write"):
+			self.rebuild(_FakeActionsRepo(error=True), "bad")
+		self.assertEqual(frappe.db.get_value("Deploy Log", {"sha": "bad"}, "website_status"), "Failed")
 
 	def test_nothing_building_needs_no_github_token(self):
 		self.deploy("aaa")

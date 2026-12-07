@@ -4,7 +4,11 @@
 
 ### Changed
 
-- Deploy Center is easier to work through: the top shows what the website shows now, or that the last build failed; pending files show their record's website status, can be filtered by status and searched, and can be selected all at once or a group at a time; Show changes opens the diff under the file; a bar at the bottom counts what is selected, and the confirmation summarises the deploy instead of listing every file again.
+- Deploy Center is easier to work through: the top shows what the website shows now, or that the last build failed; pending files show their record's website status, can be filtered by status and searched, and can be selected all at once or a group at a time; Show changes opens the diff under the file; a bar at the bottom counts what is selected, and the confirmation summarises the deploy instead of listing every file again. Recent deploys refresh on their own while a build runs
+
+### Added
+
+- Rebuild on a failed website deploy runs its build again on GitHub. The content token needs Actions read and write access
 
 ## 0.3.12 — 2026-12-06
 

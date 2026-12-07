@@ -101,6 +101,54 @@ test("the intro shows what the website shows now, or that the last deploy failed
 	assert.equal(failed.out.intro[0][1], "red");
 });
 
+test("only failed deploys offer Rebuild, and only to people who can deploy", () => {
+	const context = loadDeployCenter();
+	const rows = [
+		{ ...DEPLOY, website_status: "Failed", sha: "bad" },
+		{ ...DEPLOY, website_status: "Live", sha: "good" },
+	];
+
+	const writer = historyForm(rows);
+	context.renderHistory(writer.frm);
+	assert.equal((writer.out.html.match(/opero-history-rebuild/g) || []).length, 1);
+	assert.match(writer.out.html, /data-sha="bad">Rebuild/);
+
+	const reader = historyForm(rows, { write: false });
+	context.renderHistory(reader.frm);
+	assert.doesNotMatch(reader.out.html, /Rebuild/);
+});
+
+test("Rebuild asks first, then marks the deploy Building and checks again later", () => {
+	const calls = [];
+	const context = loadDeployCenter({
+		confirm: (message, yes) => yes(),
+		call: (options) => {
+			calls.push(options);
+			options.callback({
+				message: { website_status: "Building", build_url: "https://example.com/run/2" },
+			});
+		},
+	});
+	const { frm, out } = historyForm([{ ...DEPLOY, website_status: "Failed", sha: "bad" }]);
+
+	context.rebuildDeploy(frm, "bad");
+
+	assert.equal(calls[0].method, "opero.opero_site.build_status.rebuild_deploy");
+	assert.equal(calls[0].args.sha, "bad");
+	assert.equal(frm.doc.deploy_log[0].website_status, "Building");
+	assert.equal(frm.doc.deploy_log[0].build_url, "https://example.com/run/2");
+	assert.match(out.html, /indicator-pill orange/);
+	assert.equal(context.timers.at(-1).ms, 30000);
+});
+
+test("history is polled only while a deploy is building", () => {
+	const context = loadDeployCenter();
+	context.renderHistory(historyForm([{ ...DEPLOY, website_status: "Live" }]).frm);
+	assert.equal(context.timers, undefined);
+	context.renderHistory(historyForm([{ ...DEPLOY, website_status: "Building" }]).frm);
+	assert.equal(context.timers.length, 1);
+});
+
 test("only website content files offer Load from website", () => {
 	const { pendingRowHtml } = loadDeployCenter();
 

@@ -1,6 +1,7 @@
-// Deploy Center: what the website shows now and recent deploys.
+// Deploy Center: what the website shows now, recent deploys, and rebuilding a failed build.
 
 const WEBSITE_STATUS_COLORS = { Building: "orange", Live: "green", Failed: "red" };
+const HISTORY_POLL_MS = 30000;
 
 function renderHistory(frm) {
 	frm.toggle_display && frm.toggle_display("deploy_log", false);
@@ -11,7 +12,13 @@ function renderHistory(frm) {
 		wrap.html(`<p class="text-muted">${__("No deploys yet.")}</p>`);
 		return;
 	}
-	wrap.html(`<ul class="opero-history">${rows.map((row) => historyRowHtml(row)).join("")}</ul>`);
+	wrap.html(
+		`<ul class="opero-history">${rows
+			.map((row) => historyRowHtml(row, frm.has_perm("write")))
+			.join("")}</ul>`
+	);
+	bindHistoryClicks(frm, wrap);
+	scheduleHistoryPoll(frm, rows);
 }
 
 function renderWebsiteNow(frm, rows) {
@@ -56,8 +63,15 @@ function deploySummary(row) {
 	return parts.join(" · ");
 }
 
-function historyRowHtml(row) {
-	return `<li>${deploySummary(row)}</li>`;
+function historyRowHtml(row, canRebuild) {
+	let rebuild = "";
+	if (canRebuild && row.website_status === "Failed" && row.sha) {
+		const sha = frappe.utils.escape_html(row.sha);
+		rebuild = ` · <a href="#" class="opero-history-rebuild" data-sha="${sha}">${__(
+			"Rebuild"
+		)}</a>`;
+	}
+	return `<li>${deploySummary(row)}${rebuild}</li>`;
 }
 
 function fileCountLabel(count) {
@@ -112,4 +126,59 @@ function commitLink(url, sha) {
 		return label;
 	}
 	return `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
+}
+
+function bindHistoryClicks(frm, wrap) {
+	wrap.find(".opero-history-rebuild").on("click", (e) => {
+		e.preventDefault();
+		rebuildDeploy(frm, $(e.currentTarget).data("sha"));
+	});
+}
+
+function rebuildDeploy(frm, sha) {
+	frappe.confirm(
+		__(
+			"Run the website build for commit {0} again? Use this when the build failed for a reason outside the content, such as a hosting outage.",
+			[frappe.utils.escape_html(shortSha(sha))]
+		),
+		() =>
+			frappe.call({
+				method: "opero.opero_site.build_status.rebuild_deploy",
+				args: { sha },
+				freeze: true,
+				freeze_message: __("Asking GitHub to rebuild the website..."),
+				callback(r) {
+					const result = r.message || {};
+					for (const row of frm.doc.deploy_log || []) {
+						if (row.sha === sha) {
+							row.website_status = result.website_status;
+							row.build_url = result.build_url || row.build_url;
+						}
+					}
+					renderHistory(frm);
+				},
+			})
+	);
+}
+
+function scheduleHistoryPoll(frm, rows) {
+	clearTimeout(frm._opero_history_timer);
+	if (!rows.some((row) => row.website_status === "Building")) {
+		return;
+	}
+	frm._opero_history_timer = setTimeout(() => refreshHistory(frm), HISTORY_POLL_MS);
+}
+
+function refreshHistory(frm) {
+	if (frappe.get_route && frappe.get_route()[1] !== "Deploy Center") {
+		return;
+	}
+	frappe.call({
+		method: "frappe.client.get",
+		args: { doctype: "Deploy Center", name: "Deploy Center" },
+		callback(r) {
+			frm.doc.deploy_log = (r.message || {}).deploy_log || [];
+			renderHistory(frm);
+		},
+	});
 }

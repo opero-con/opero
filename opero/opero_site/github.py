@@ -119,6 +119,10 @@ class ContentRepo:
 		runs = payload.get("workflow_runs") or []
 		return runs[0] if runs else None
 
+	def rerun_workflow_run(self, run_id: int) -> None:
+		"""Run a finished workflow run again; needs Actions write access."""
+		self._api("POST", f"/repos/{self.repo}/actions/runs/{int(run_id)}/rerun")
+
 	def get_blob_bytes(self, path: str, ref: str) -> bytes | None:
 		"""File content at any size; `get_bytes` returns nothing above 1 MB."""
 		sha = self.tree_blobs(ref).get(path)
