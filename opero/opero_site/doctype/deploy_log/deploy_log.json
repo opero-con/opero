@@ -12,7 +12,8 @@
   "file_count",
   "paths",
   "website_status",
-  "build_url"
+  "build_url",
+  "failure_reason"
  ],
  "fields": [
   {
@@ -65,6 +66,12 @@
    "fieldtype": "Small Text",
    "label": "Build",
    "read_only": 1
+  },
+  {
+   "fieldname": "failure_reason",
+   "fieldtype": "Small Text",
+   "label": "Failure reason",
+   "read_only": 1
   }
  ],
  "istable": 1,
@@ -74,7 +81,7 @@
  "name": "Deploy Log",
  "owner": "Administrator",
  "permissions": [],
- "modified": "2026-10-01 12:00:00.000000",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "track_changes": 0,
  "has_web_view": 0

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Deploy Center is calmer and more precise. One status line at the top says whether the website is up to date, building, or failed; a failed build shows the reason from its log, what the website still shows, and Rebuild. Changes to deploy are one table of title, type and change (Publish, Update, Unpublish, Remove) with a Select all box; each row opens its diff and Load from website under Changes, and search appears only for long lists. The button reads Deploy and the number ticked, and the confirmation names each change, or counts them when there are more than ten. History shows the last three deploys with Show more; Check GitHub again and Load all from website move to the menu
+- Failed-deploy alerts include the reason from the build log
+
 ## 0.3.13 — 2026-12-07
 
 ### Changed

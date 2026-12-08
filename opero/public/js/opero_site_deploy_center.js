@@ -1,32 +1,57 @@
-// Deploy Center: pending website changes, selection, and deploying the selected files.
-// Deploy history and build status live in opero_site_deploy_history.js.
-/* global renderHistory, commitLink */
+// Deploy Center: changes waiting to deploy, and deploying the ticked ones.
+// Website status and history live in opero_site_deploy_history.js.
+/* global renderStatus, renderHistory */
 
 frappe.ui.form.on("Deploy Center", {
 	refresh(frm) {
 		frm.disable_save();
+		renderStatus(frm);
 		renderHistory(frm);
 		bindPendingPush(frm);
 		if (!frm.has_perm("write")) {
 			return;
 		}
+		updateDeployButton(frm);
+		frm.page.add_menu_item(__("Check GitHub again"), () => syncPending(frm));
+		frm.page.add_menu_item(__("Load all from website"), () => loadAllFromWebsite(frm));
 		loadPending(frm);
-		frm.page.set_primary_action(__("Deploy selected"), () => reviewSelectedDeploy(frm));
-		frm.page.set_secondary_action(__("Refresh"), () => syncPending(frm), "refresh");
-		frm.add_custom_button(__("Load all from website"), () => loadAllFromWebsite(frm));
 	},
 });
 
 const PROGRESS_EVENT = "opero_site_progress";
 const PENDING_EVENT = "opero_site_pending";
-const GROUP_ORDER = ["Site pages", "Publications", "Team", "Enterprises", "Partners", "Other"];
-const PUBLISH_STATUS_COLORS = {
-	"To publish": "blue",
-	"To update": "orange",
-	"To unpublish": "red",
-	Published: "green",
+const SEARCH_FROM_ROWS = 15;
+const CONFIRM_LIST_UP_TO = 10;
+const TYPE_LABELS = {
+	"Site pages": "Site page",
+	Publications: "Publication",
+	Team: "Team member",
+	Enterprises: "Enterprise",
+	Partners: "Partner",
 };
-const STATUS_FILTERS = ["To publish", "To update", "To unpublish"];
+const TYPE_ORDER = ["Site page", "Publication", "Team member", "Enterprise", "Partner", "File"];
+const CHANGE_VERBS = {
+	"To publish": "Publish",
+	"To update": "Update",
+	"To unpublish": "Unpublish",
+};
+
+function typeLabel(row) {
+	return TYPE_LABELS[row.group] || "File";
+}
+
+function changeVerb(row) {
+	return CHANGE_VERBS[row.website_status] || (row.action === "delete" ? "Remove" : "Update");
+}
+
+function sortedChanges(files) {
+	const order = (row) => TYPE_ORDER.indexOf(typeLabel(row));
+	return files
+		.slice()
+		.sort(
+			(a, b) => order(a) - order(b) || (a.title || a.path).localeCompare(b.title || b.path)
+		);
+}
 
 function renderPending(frm, wrap, payload) {
 	const files = (payload && payload.files) || [];
@@ -34,279 +59,133 @@ function renderPending(frm, wrap, payload) {
 	frm._opero_selected = new Set(
 		[...(frm._opero_selected || [])].filter((path) => pending.has(path))
 	);
-	frm._opero_collapsed = frm._opero_collapsed || new Set();
 	if (!files.length) {
-		wrap.html(
-			`<p class="text-muted">${frappe.utils.escape_html(
-				payload.message || __("Nothing due.")
-			)}</p>`
-		);
-		updateSelectionUi(frm, wrap, files);
+		const message = (payload && payload.message) || __("Nothing to deploy.");
+		wrap.html(`<p class="opero-changes-empty">${frappe.utils.escape_html(message)}</p>`);
+		updateDeployButton(frm);
 		return;
 	}
-	wrap.html(
-		`${pendingToolbarHtml(files.length)}${pendingGroupsHtml(frm, files)}${deployBarHtml()}`
-	);
-	bindPendingRowClicks(frm, wrap, files);
-	updateSelectionUi(frm, wrap, files);
-}
-
-function pendingToolbarHtml(count) {
-	const options = STATUS_FILTERS.map(
-		(status) => `<option value="${status}">${__(status)}</option>`
-	).join("");
-	return `<div class="opero-pending-toolbar">
-		<span class="opero-pending-toolbar__count">${
-			count === 1 ? __("1 change") : __("{0} changes", [count])
-		}</span>
-		<select class="form-control input-xs opero-pending-filter"><option value="">${__(
-			"All"
-		)}</option>${options}</select>
-		<input type="search" class="form-control input-xs opero-pending-search" placeholder="${__(
-			"Search title or file"
-		)}">
-		<label class="opero-pending-toolbar__all"><input type="checkbox" class="opero-pending-select-all"> ${__(
-			"Select all"
-		)}</label>
-	</div>`;
-}
-
-function pendingGroupsHtml(frm, files) {
-	const groups = {};
-	for (const row of files) {
-		const group = row.group || "Other";
-		(groups[group] = groups[group] || []).push(row);
-	}
-	const order = (name) =>
-		GROUP_ORDER.includes(name) ? GROUP_ORDER.indexOf(name) : GROUP_ORDER.length;
-	return Object.keys(groups)
-		.sort((a, b) => order(a) - order(b))
-		.map((name) => pendingGroupHtml(frm, name, groups[name]))
+	const search =
+		files.length > SEARCH_FROM_ROWS
+			? `<input type="search" class="form-control input-sm opero-changes-search" placeholder="${__(
+					"Search"
+			  )}">`
+			: "";
+	const rows = sortedChanges(files)
+		.map((row) => changeRowHtml(row, frm._opero_selected.has(row.path)))
 		.join("");
+	wrap.html(`${search}<table class="opero-changes">
+		<thead><tr>
+			<th class="opero-changes__check"><input type="checkbox" class="opero-changes-all" aria-label="${__(
+				"Select all"
+			)}"></th>
+			<th>${__("Title")}</th><th>${__("Type")}</th><th>${__("Change")}</th><th></th>
+		</tr></thead>
+		<tbody>${rows}</tbody>
+	</table>`);
+	bindChanges(frm, wrap);
+	updateDeployButton(frm, wrap);
 }
 
-function pendingGroupHtml(frm, name, rows) {
-	const group = frappe.utils.escape_html(name);
-	const collapsed = frm._opero_collapsed.has(name) ? " is-collapsed" : "";
-	const items = rows
-		.slice()
-		.sort((a, b) => (a.title || a.path).localeCompare(b.title || b.path))
-		.map((row) => pendingRowHtml(row, frm._opero_selected.has(row.path)))
-		.join("");
-	return `<div class="opero-pending-group${collapsed}" data-group="${group}">
-		<div class="opero-pending-group__head">
-			<a href="#" class="opero-pending-toggle opero-pending-group__title">${frappe.utils.escape_html(
-				__(name)
-			)} (${rows.length})</a>
-			<label class="small"><input type="checkbox" class="opero-pending-select-group" data-group="${group}"> ${__(
-		"Select group"
-	)}</label>
-		</div>
-		<ul>${items}</ul>
-	</div>`;
-}
-
-function pendingRowHtml(row, isSelected = false) {
-	const action = row.action === "delete" ? __("Remove") : __("Update");
-	const title = frappe.utils.escape_html(row.title || row.path);
+function changeRowHtml(row, isSelected = false) {
 	const path = frappe.utils.escape_html(row.path);
-	const status = frappe.utils.escape_html(row.website_status || "");
+	const title = frappe.utils.escape_html(row.title || row.path);
 	const search = frappe.utils.escape_html(`${row.title || ""} ${row.path}`.toLowerCase());
 	const checked = isSelected ? " checked" : "";
-	const checkbox = `<input type="checkbox" class="opero-pending-select" data-path="${path}"${checked}>`;
-	const links = [
-		frappe.utils.escape_html(action),
-		`<a href="#" class="opero-pending-diff" data-path="${path}">${__("Show changes")}</a>`,
-	];
-	const open = openRecordLink(row);
-	if (open) {
-		links.push(open);
-	}
-	if (row.path.startsWith("content/") && row.path.endsWith(".md")) {
-		links.push(
-			`<a href="#" class="small opero-pending-load" data-path="${path}" data-title="${title}">${__(
-				"Load from website"
-			)}</a>`
-		);
-	}
-	return `<li class="opero-pending-row" data-status="${status}" data-search="${search}">
-		<label class="opero-pending-row__main">${checkbox} ${publishStatusPill(
-		row.website_status
-	)} <strong>${title}</strong></label>
-		<span class="opero-pending-row__path text-muted small">${path}</span>
-		<div class="opero-pending-row__actions small text-muted">${links.join(" · ")}</div>
-		<div class="opero-pending-row__diff" hidden></div>
-	</li>`;
+	const load =
+		row.path.startsWith("content/") && row.path.endsWith(".md")
+			? `<a href="#" class="small opero-pending-load" data-path="${path}" data-title="${title}">${__(
+					"Load from website"
+			  )}</a>`
+			: "";
+	return `<tr class="opero-change" data-search="${search}">
+		<td class="opero-changes__check"><input type="checkbox" class="opero-pending-select" data-path="${path}"${checked}></td>
+		<td title="${path}">${recordLink(row, title)}</td>
+		<td class="text-muted">${__(typeLabel(row))}</td>
+		<td>${__(changeVerb(row))}</td>
+		<td class="opero-changes__more"><button class="btn btn-xs btn-link opero-change-diff" data-path="${path}">${__(
+		"Changes"
+	)} ⌄</button></td>
+	</tr>
+	<tr class="opero-change-detail" hidden><td></td><td colspan="4"><div class="opero-change-detail__diff"></div>${load}</td></tr>`;
 }
 
-function publishStatusPill(status) {
-	const color = PUBLISH_STATUS_COLORS[status];
-	return color
-		? `<span class="indicator-pill ${color}">${frappe.utils.escape_html(__(status))}</span>`
-		: "";
-}
-
-function openRecordLink(row) {
+function recordLink(row, title) {
 	if (!row.doctype || (!row.is_single && !row.docname)) {
-		return "";
+		return title;
 	}
 	const doctype = frappe.utils.escape_html(row.doctype);
 	const docname = row.is_single
 		? ""
 		: ` data-docname="${frappe.utils.escape_html(row.docname)}"`;
-	return `<a href="#" class="opero-pending-open" data-doctype="${doctype}"${docname}>${__(
-		"Open record"
-	)} ↗</a>`;
+	return `<a href="#" class="opero-pending-open" data-doctype="${doctype}"${docname}>${title}</a>`;
 }
 
-function deployBarHtml() {
-	return `<div class="opero-deploy-bar" hidden>
-		<span class="opero-deploy-bar__summary"></span>
-		<button class="btn btn-xs btn-default opero-deploy-bar__clear">${__("Clear")}</button>
-		<button class="btn btn-xs btn-primary opero-deploy-bar__deploy">${__("Review and deploy")}</button>
-	</div>`;
-}
-
-function rowMatches(row, status, query) {
-	if (status && row.website_status !== status) {
-		return false;
+function updateDeployButton(frm, wrap) {
+	const count = (frm._opero_selected || new Set()).size;
+	if (frm.page && frm.page.set_primary_action) {
+		frm.page.set_primary_action(count ? __("Deploy {0}", [count]) : __("Deploy"), () =>
+			reviewSelectedDeploy(frm)
+		);
 	}
-	const text = `${row.title || ""} ${row.path}`.toLowerCase();
-	return !query || text.includes(query.toLowerCase());
+	if (wrap) {
+		const boxes = wrap.find(".opero-change:not(.is-hidden) .opero-pending-select").toArray();
+		wrap.find(".opero-changes-all").prop(
+			"checked",
+			boxes.length > 0 && boxes.every((box) => box.checked)
+		);
+	}
 }
 
-function selectionSummary(files, selected) {
-	const chosen = files.filter((row) => selected.has(row.path));
-	if (!chosen.length) {
-		return "";
-	}
-	const removals = chosen.filter((row) => row.action === "delete").length;
-	return __("{0} selected · {1}", [
-		chosen.length,
-		changeCounts(chosen.length - removals, removals),
-	]);
-}
-
-function changeCounts(updates, removals) {
-	const parts = [];
-	if (updates) {
-		parts.push(updates === 1 ? __("1 update") : __("{0} updates", [updates]));
-	}
-	if (removals) {
-		parts.push(removals === 1 ? __("1 removal") : __("{0} removals", [removals]));
-	}
-	return parts.join(", ");
-}
-
-function updateSelectionUi(frm, wrap, files) {
-	const count = frm._opero_selected.size;
-	if (frm.page && frm.page.set_primary_action && frm.has_perm && frm.has_perm("write")) {
-		const label = count ? __("Deploy {0} selected", [count]) : __("Deploy selected");
-		frm.page.set_primary_action(label, () => reviewSelectedDeploy(frm));
-	}
-	const bar = wrap.find(".opero-deploy-bar");
-	bar.prop("hidden", !count);
-	bar.find(".opero-deploy-bar__summary").text(selectionSummary(files, frm._opero_selected));
-	wrap.find(".opero-pending-select").each((_index, el) => {
-		el.checked = frm._opero_selected.has($(el).data("path"));
-	});
-	wrap.find(".opero-pending-select-group").each((_index, el) => {
-		const boxes = $(el)
-			.closest(".opero-pending-group")
-			.find(".opero-pending-row:not(.is-hidden) .opero-pending-select");
-		el.checked = boxes.length > 0 && boxes.toArray().every((box) => box.checked);
-	});
-}
-
-function setSelected(frm, paths, selected) {
-	for (const path of paths) {
-		if (selected) {
+function bindChanges(frm, wrap) {
+	wrap.find(".opero-pending-select").on("change", (e) => {
+		const path = $(e.currentTarget).data("path");
+		if (e.currentTarget.checked) {
 			frm._opero_selected.add(path);
 		} else {
 			frm._opero_selected.delete(path);
 		}
-	}
+		updateDeployButton(frm, wrap);
+	});
+	wrap.find(".opero-changes-all").on("change", (e) => {
+		const checked = e.currentTarget.checked;
+		wrap.find(".opero-change:not(.is-hidden) .opero-pending-select").each((_index, box) => {
+			box.checked = checked;
+			const path = $(box).data("path");
+			checked ? frm._opero_selected.add(path) : frm._opero_selected.delete(path);
+		});
+		updateDeployButton(frm, wrap);
+	});
+	wrap.find(".opero-changes-search").on("input", (e) => {
+		filterChanges(wrap, e.currentTarget.value);
+		updateDeployButton(frm, wrap);
+	});
+	wrap.find(".opero-change-diff").on("click", (e) => {
+		e.preventDefault();
+		const button = $(e.currentTarget);
+		toggleChangeDetail(
+			button.closest(".opero-change").next(".opero-change-detail"),
+			button.data("path")
+		);
+	});
+	bindRecordLinks(frm, wrap);
 }
 
-function visiblePaths(scope) {
-	return scope
-		.find(".opero-pending-row:not(.is-hidden) .opero-pending-select")
-		.toArray()
-		.map((el) => $(el).data("path"));
-}
-
-function applyPendingFilter(wrap) {
-	const status = wrap.find(".opero-pending-filter").val() || "";
-	const query = (wrap.find(".opero-pending-search").val() || "").trim();
-	wrap.find(".opero-pending-row").each((_index, el) => {
+function filterChanges(wrap, query) {
+	const text = String(query || "")
+		.trim()
+		.toLowerCase();
+	wrap.find(".opero-change").each((_index, el) => {
 		const row = $(el);
-		const matches = rowMatches(
-			{ website_status: row.data("status"), title: row.data("search"), path: "" },
-			status,
-			query
-		);
-		row.toggleClass("is-hidden", !matches);
-	});
-	wrap.find(".opero-pending-group").each((_index, el) => {
-		const group = $(el);
-		group.toggleClass("is-hidden", !group.find(".opero-pending-row:not(.is-hidden)").length);
+		const hidden = Boolean(text) && !String(row.data("search")).includes(text);
+		row.toggleClass("is-hidden", hidden);
+		if (hidden) {
+			row.next(".opero-change-detail").prop("hidden", true);
+		}
 	});
 }
 
-function bindPendingRowClicks(frm, wrap, files) {
-	const changed = () => updateSelectionUi(frm, wrap, files);
-	wrap.find(".opero-pending-select").on("change", (e) => {
-		setSelected(frm, [$(e.currentTarget).data("path")], e.currentTarget.checked);
-		changed();
-	});
-	wrap.find(".opero-pending-select-group").on("change", (e) => {
-		setSelected(
-			frm,
-			visiblePaths($(e.currentTarget).closest(".opero-pending-group")),
-			e.currentTarget.checked
-		);
-		changed();
-	});
-	wrap.find(".opero-pending-select-all").on("change", (e) => {
-		setSelected(frm, visiblePaths(wrap), e.currentTarget.checked);
-		changed();
-	});
-	wrap.find(".opero-deploy-bar__clear").on("click", () => {
-		frm._opero_selected = new Set();
-		wrap.find(".opero-pending-select-all").prop("checked", false);
-		changed();
-	});
-	wrap.find(".opero-deploy-bar__deploy").on("click", () => reviewSelectedDeploy(frm));
-	wrap.find(".opero-pending-filter, .opero-pending-search").on("input change", () => {
-		applyPendingFilter(wrap);
-		changed();
-	});
-	wrap.find(".opero-pending-toggle").on("click", (e) => {
-		e.preventDefault();
-		const group = $(e.currentTarget).closest(".opero-pending-group");
-		group.toggleClass("is-collapsed");
-		setCollapsed(frm, group.data("group"), group.hasClass("is-collapsed"));
-	});
-	bindPendingLinks(frm, wrap);
-}
-
-function setCollapsed(frm, group, collapsed) {
-	if (collapsed) {
-		frm._opero_collapsed.add(group);
-	} else {
-		frm._opero_collapsed.delete(group);
-	}
-}
-
-function bindPendingLinks(frm, wrap) {
-	wrap.find(".opero-pending-diff").on("click", (e) => {
-		e.preventDefault();
-		const link = $(e.currentTarget);
-		toggleInlineDiff(
-			link.closest(".opero-pending-row").find(".opero-pending-row__diff"),
-			link.data("path")
-		);
-	});
+function bindRecordLinks(frm, wrap) {
 	wrap.find(".opero-pending-load").on("click", (e) => {
 		e.preventDefault();
 		const el = $(e.currentTarget);
@@ -323,20 +202,25 @@ function bindPendingLinks(frm, wrap) {
 	});
 }
 
-function toggleInlineDiff(box, path) {
-	if (!box.prop("hidden")) {
-		box.prop("hidden", true);
+function toggleChangeDetail(detail, path) {
+	if (!detail.prop("hidden")) {
+		detail.prop("hidden", true);
 		return;
 	}
-	box.prop("hidden", false).html(`<p class="text-muted">${__("Loading...")}</p>`);
+	detail.prop("hidden", false);
+	const box = detail.find(".opero-change-detail__diff");
+	if (box.data("loaded")) {
+		return;
+	}
+	box.html(`<p class="text-muted">${__("Loading...")}</p>`);
 	frappe.call({
 		method: "opero.opero_site.publish.preview_content_diff",
 		args: { path },
 		callback(r) {
-			box.html(renderDiffHtml(r.message || {}));
+			box.data("loaded", true).html(renderDiffHtml(r.message || {}));
 		},
 		error() {
-			box.html(`<p class="text-danger">${__("Could not load the diff.")}</p>`);
+			box.html(`<p class="text-danger">${__("Could not load the changes.")}</p>`);
 		},
 	});
 }
@@ -551,7 +435,7 @@ function reviewSelectedDeploy(frm) {
 		return;
 	}
 	if (!paths.length) {
-		frappe.msgprint(__("Select the changes to deploy."));
+		frappe.msgprint(__("Tick the changes to deploy."));
 		return;
 	}
 	frappe.call({
@@ -571,22 +455,33 @@ function reviewSelectedDeploy(frm) {
 function selectedDeployMessage(files, selectedPaths = []) {
 	if (!files.length) {
 		return __(
-			"The website already matches the selected records. Deploying marks them up to date."
+			"The website already matches the ticked records. Deploying marks them up to date."
 		);
 	}
-	const removals = files.filter((row) => row.action === "delete").length;
-	const counts = changeCounts(files.length - removals, removals);
-	let message = __("Deploy {0} to the website? Unselected changes stay queued.", [counts]);
 	const selected = new Set(selectedPaths);
-	const added = files.filter((row) => !selected.has(row.path)).length;
-	if (selectedPaths.length && added) {
-		message += ` ${
-			added === 1
-				? __("This includes 1 file a rename left behind.")
-				: __("This includes {0} files a rename left behind.", [added])
-		}`;
+	const lines =
+		files.length <= CONFIRM_LIST_UP_TO
+			? files.map((row) => {
+					const title = frappe.utils.escape_html(row.title || row.path);
+					const note =
+						selected.size && !selected.has(row.path)
+							? ` <span class="text-muted">${__("(left by a rename)")}</span>`
+							: "";
+					return `<li>${__(changeVerb(row))} ${title}${note}</li>`;
+			  })
+			: verbCounts(files).map(([verb, count]) => `<li>${__(verb)}: ${count}</li>`);
+	return `${__("Deploy to the website:")}<ul class="opero-confirm">${lines.join("")}</ul>${__(
+		"Unticked changes stay waiting."
+	)}`;
+}
+
+function verbCounts(files) {
+	const counts = {};
+	for (const row of files) {
+		const verb = changeVerb(row);
+		counts[verb] = (counts[verb] || 0) + 1;
 	}
-	return message;
+	return Object.entries(counts);
 }
 
 function deploySelected(frm, paths) {
@@ -603,22 +498,17 @@ function deploySelected(frm, paths) {
 			frm._opero_selected = new Set();
 			const payload = r.message || {};
 			if (payload.commit_url) {
-				frappe.msgprint({
-					title: __("Sent to website"),
+				frappe.show_alert({
+					message: __("Sent to the website. The build is running."),
 					indicator: "green",
-					message: `${commitLink(
-						payload.commit_url,
-						payload.sha
-					)}<br>${frappe.utils.escape_html(
-						__(
-							"The website is building. Deploy Center shows when it is live, usually within a few minutes."
-						)
-					)}`,
 				});
 				frm.reload_doc();
 				return;
 			}
-			frappe.msgprint(payload.message || __("No content changes."));
+			frappe.show_alert({
+				message: payload.message || __("No content changes."),
+				indicator: "blue",
+			});
 			loadPending(frm);
 		},
 		error() {

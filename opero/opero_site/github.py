@@ -67,6 +67,15 @@ def deleted_managed_files(
 	return [(path, None) for path in remote_paths if path not in planned and path.startswith(prefixes)]
 
 
+def first_error_line(log: str) -> str:
+	"""The first `##[error]` message in an Actions job log, without the exit-code line."""
+	for line in log.splitlines():
+		message = line.partition("##[error]")[2].strip()
+		if message and not message.startswith("Process completed with exit code"):
+			return message[:300]
+	return ""
+
+
 class ContentRepo:
 	def __init__(self, token: str, repo: str, base_branch: str = "main", transport=None):
 		self.token = token
@@ -118,6 +127,19 @@ class ContentRepo:
 		)
 		runs = payload.get("workflow_runs") or []
 		return runs[0] if runs else None
+
+	def get_run_failure(self, run_id: int) -> str:
+		"""First error line in the log of a run's failed job, or empty when there is none."""
+		jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{int(run_id)}/jobs").get("jobs") or []
+		failed = [job for job in jobs if job.get("conclusion") == "failure"]
+		return first_error_line(self.get_job_log(failed[0]["id"])) if failed else ""
+
+	def get_job_log(self, job_id: int) -> str:
+		url = f"https://api.github.com/repos/{self.repo}/actions/jobs/{int(job_id)}/logs"
+		response = requests.get(url, headers=self._headers(), timeout=30)
+		if response.status_code >= 400:
+			raise GithubError(_("GitHub GET failed ({0}).").format(response.status_code))
+		return response.text
 
 	def rerun_workflow_run(self, run_id: int) -> None:
 		"""Run a finished workflow run again; needs Actions write access."""

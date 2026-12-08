@@ -9,6 +9,8 @@
  "editable_grid": 0,
  "engine": "InnoDB",
  "field_order": [
+  "section_status",
+  "status_html",
   "section_pending",
   "pending_html",
   "section_history",
@@ -17,9 +19,17 @@
  ],
  "fields": [
   {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "status_html",
+   "fieldtype": "HTML"
+  },
+  {
    "fieldname": "section_pending",
    "fieldtype": "Section Break",
-   "label": "Pending website changes"
+   "label": "To deploy"
   },
   {
    "fieldname": "pending_html",
@@ -29,7 +39,7 @@
   {
    "fieldname": "section_history",
    "fieldtype": "Section Break",
-   "label": "Recent deploys"
+   "label": "History"
   },
   {
    "fieldname": "history_html",
@@ -52,7 +62,7 @@
  "module": "Opero Site",
  "name": "Deploy Center",
  "owner": "Administrator",
- "modified": "2026-08-28 09:15:00.000000",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "permissions": [
   {
