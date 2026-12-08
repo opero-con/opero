@@ -36,7 +36,7 @@ def refresh_build_statuses() -> None:
 		except GithubError:
 			frappe.log_error(title=_("Could not read website build status"))
 			return
-		settle_deploy(row, website_status_for(run), (run or {}).get("html_url"))
+		settle_deploy(repo, row, run)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -60,19 +60,37 @@ def rebuild_deploy(sha: str) -> dict:
 				"GitHub refused the rebuild: {0} The content token needs Actions read and write access."
 			).format(error)
 		)
-	frappe.db.set_value("Deploy Log", row, {"website_status": BUILDING, "build_url": run.get("html_url")})
+	frappe.db.set_value(
+		"Deploy Log",
+		row,
+		{"website_status": BUILDING, "build_url": run.get("html_url"), "failure_reason": None},
+	)
 	return {"website_status": BUILDING, "build_url": run.get("html_url")}
 
 
-def settle_deploy(row, status: str, build_url: str | None) -> None:
+def settle_deploy(repo, row, run: dict | None) -> None:
+	status = website_status_for(run)
 	if status == BUILDING:
 		return
-	frappe.db.set_value("Deploy Log", row.name, {"website_status": status, "build_url": build_url})
+	values = {"website_status": status, "build_url": run.get("html_url")}
+	if status == FAILED:
+		values["failure_reason"] = failure_reason(repo, run)
+	frappe.db.set_value("Deploy Log", row.name, values)
 	if status == FAILED and row.deployed_by:
-		notify_failed_deploy(row.deployed_by, row.sha)
+		notify_failed_deploy(row.deployed_by, row.sha, values["failure_reason"])
 
 
-def notify_failed_deploy(user: str, sha: str) -> None:
+def failure_reason(repo, run: dict) -> str:
+	"""Why the build failed, from its log; empty when GitHub cannot say."""
+	if not run.get("id"):
+		return ""
+	try:
+		return repo.get_run_failure(run["id"])
+	except GithubError:
+		return ""
+
+
+def notify_failed_deploy(user: str, sha: str, reason: str = "") -> None:
 	frappe.get_doc(
 		{
 			"doctype": "Notification Log",
@@ -80,8 +98,15 @@ def notify_failed_deploy(user: str, sha: str) -> None:
 			"type": "Alert",
 			"document_type": "Deploy Center",
 			"document_name": "Deploy Center",
-			"subject": _(
-				"Website deploy {0} failed to build. The site still shows the previous version."
-			).format((sha or "")[:7]),
+			"subject": failed_deploy_message(sha, reason),
 		}
 	).insert(ignore_permissions=True)
+
+
+def failed_deploy_message(sha: str, reason: str = "") -> str:
+	short = (sha or "")[:7]
+	if reason:
+		return _("Website deploy {0} failed to build: {1} The site still shows the previous version.").format(
+			short, reason
+		)
+	return _("Website deploy {0} failed to build. The site still shows the previous version.").format(short)

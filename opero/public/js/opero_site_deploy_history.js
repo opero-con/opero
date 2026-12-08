@@ -1,77 +1,100 @@
-// Deploy Center: what the website shows now, recent deploys, and rebuilding a failed build.
+// Deploy Center: what the website shows, the deploy history, and rebuilding a failed build.
 
-const WEBSITE_STATUS_COLORS = { Building: "orange", Live: "green", Failed: "red" };
 const HISTORY_POLL_MS = 30000;
+const HISTORY_SHOWN = 3;
+
+function renderStatus(frm) {
+	const wrap = frm.get_field("status_html").$wrapper;
+	wrap.html(statusHtml(frm.doc.deploy_log || [], frm.has_perm("write")));
+	wrap.find(".opero-status-rebuild").on("click", (e) => {
+		e.preventDefault();
+		rebuildDeploy(frm, $(e.currentTarget).data("sha"));
+	});
+}
+
+function statusHtml(rows, canRebuild) {
+	const latest = rows[0];
+	if (!latest) {
+		return statusBlock("gray", __("Nothing deployed from Desk yet"), [], "");
+	}
+	const when = frappe.datetime.comment_when(latest.deployed_on);
+	if (latest.website_status === "Failed") {
+		const sha = frappe.utils.escape_html(latest.sha || "");
+		const rebuild =
+			canRebuild && latest.sha
+				? `<button class="btn btn-sm btn-default opero-status-rebuild" data-sha="${sha}">${__(
+						"Rebuild"
+				  )}</button>`
+				: "";
+		const reason = latest.failure_reason || __("The build log has the reason.");
+		const lines = [frappe.utils.escape_html(reason), stillShowing(rows)];
+		return statusBlock("red", __("Website build failed"), lines, rebuild + logLink(latest));
+	}
+	if (latest.website_status === "Building") {
+		const lines = [`${__("Started {0}", [when])}${deployedBy(latest)}. ${stillShowing(rows)}`];
+		return statusBlock("orange", __("Building"), lines, logLink(latest));
+	}
+	const lines = [
+		`${__("Deployed {0}", [when])}${deployedBy(latest)} · ${fileCountLabel(
+			latest.file_count
+		)}`,
+	];
+	return statusBlock("green", __("Website up to date"), lines, logLink(latest));
+}
+
+function statusBlock(color, title, lines, actions) {
+	const details = lines.map((line) => `<div class="opero-status__line">${line}</div>`).join("");
+	return `<div class="opero-status">
+		<div><span class="indicator ${color} opero-status__title">${title}</span>${details}</div>
+		<div class="opero-status__actions">${actions}</div>
+	</div>`;
+}
+
+function stillShowing(rows) {
+	const live = rows.find((row) => row.website_status === "Live");
+	if (!live) {
+		return __("No deploy from Desk has reached the website yet.");
+	}
+	return __("The website still shows the deploy of {0}.", [
+		frappe.datetime.str_to_user(live.deployed_on),
+	]);
+}
 
 function renderHistory(frm) {
-	frm.toggle_display && frm.toggle_display("deploy_log", false);
 	const rows = frm.doc.deploy_log || [];
-	renderWebsiteNow(frm, rows);
 	const wrap = frm.get_field("history_html").$wrapper;
-	if (!rows.length) {
-		wrap.html(`<p class="text-muted">${__("No deploys yet.")}</p>`);
-		return;
-	}
-	wrap.html(
-		`<ul class="opero-history">${rows
-			.map((row) => historyRowHtml(row, frm.has_perm("write")))
-			.join("")}</ul>`
-	);
-	bindHistoryClicks(frm, wrap);
 	scheduleHistoryPoll(frm, rows);
-}
-
-function renderWebsiteNow(frm, rows) {
-	if (!frm.set_intro) {
+	if (!rows.length) {
+		wrap.html("");
 		return;
 	}
-	const latest = rows[0];
-	const live = rows.find((row) => row.website_status === "Live");
-	if (latest && latest.website_status === "Failed") {
-		const message = __(
-			"The last deploy did not reach the website. The site still shows the previous version; open the build log for the reason."
-		);
-		frm.set_intro(
-			`${frappe.utils.escape_html(message)} ${buildLink(latest, __("View build"))}`,
-			"red"
-		);
-		return;
-	}
-	if (!live) {
-		frm.set_intro("");
-		return;
-	}
-	const building =
-		latest && latest.website_status === "Building"
-			? ` · ${__("a newer deploy is building")}`
-			: "";
-	frm.set_intro(`${__("Website now")}: ${deploySummary(live)}${building}`, "green");
+	const shown = frm._opero_history_all ? rows : rows.slice(0, HISTORY_SHOWN);
+	const hidden = rows.length - shown.length;
+	const more = hidden
+		? `<a href="#" class="opero-history-more">${__("Show {0} more", [hidden])}</a>`
+		: "";
+	wrap.html(
+		`<table class="opero-history"><tbody>${shown
+			.map(historyRowHtml)
+			.join("")}</tbody></table>${more}`
+	);
+	wrap.find(".opero-history-more").on("click", (e) => {
+		e.preventDefault();
+		frm._opero_history_all = true;
+		renderHistory(frm);
+	});
 }
 
-function deploySummary(row) {
-	const parts = [websiteStatusPill(row), commitLink(row.commit_url, row.sha)];
-	parts.push(frappe.datetime.comment_when(row.deployed_on));
-	const who = deployedByLabel(row.deployed_by);
-	if (who) {
-		parts.push(frappe.utils.escape_html(who));
-	}
-	parts.push(frappe.utils.escape_html(fileCountLabel(row.file_count)));
-	const build = buildLink(row, __("build"));
-	if (build) {
-		parts.push(build);
-	}
-	return parts.join(" · ");
-}
-
-function historyRowHtml(row, canRebuild) {
-	let rebuild = "";
-	if (canRebuild && row.website_status === "Failed" && row.sha) {
-		const sha = frappe.utils.escape_html(row.sha);
-		rebuild = ` · <a href="#" class="opero-history-rebuild" data-sha="${sha}">${__(
-			"Rebuild"
-		)}</a>`;
-	}
-	return `<li>${deploySummary(row)}${rebuild}</li>`;
+function historyRowHtml(row) {
+	const status = frappe.utils.escape_html(row.website_status || "");
+	const who = frappe.utils.escape_html(deployedByLabel(row.deployed_by));
+	return `<tr>
+		<td class="opero-history__status is-${status.toLowerCase()}">${__(status)}</td>
+		<td>${frappe.datetime.comment_when(row.deployed_on)}</td>
+		<td>${who}</td>
+		<td>${fileCountLabel(row.file_count)}</td>
+		<td class="text-right">${logLink(row)}</td>
+	</tr>`;
 }
 
 function fileCountLabel(count) {
@@ -79,24 +102,9 @@ function fileCountLabel(count) {
 	return total === 1 ? __("1 file") : __("{0} files", [total]);
 }
 
-function websiteStatusPill(row) {
-	const color = WEBSITE_STATUS_COLORS[row.website_status];
-	if (!color) {
-		return "";
-	}
-	return `<span class="indicator-pill ${color}">${frappe.utils.escape_html(
-		__(row.website_status)
-	)}</span>`;
-}
-
-function buildLink(row, label) {
-	if (!row.build_url) {
-		return "";
-	}
-	const href = frappe.utils.escape_html(row.build_url);
-	return `<a href="${href}" target="_blank" rel="noopener">${frappe.utils.escape_html(
-		label
-	)} ↗</a>`;
+function deployedBy(row) {
+	const who = deployedByLabel(row.deployed_by);
+	return who ? ` ${__("by {0}", [frappe.utils.escape_html(who)])}` : "";
 }
 
 function deployedByLabel(user) {
@@ -106,40 +114,21 @@ function deployedByLabel(user) {
 	return (frappe.user_info(user) || {}).fullname || user;
 }
 
-function shortSha(sha, url) {
-	const fromSha = String(sha || "").trim();
-	if (fromSha) {
-		return fromSha.slice(0, 7);
+function logLink(row) {
+	const url = row.build_url || row.commit_url;
+	if (!url) {
+		return "";
 	}
-	return (
-		String(url || "")
-			.split("/")
-			.pop() || ""
-	).slice(0, 7);
-}
-
-function commitLink(url, sha) {
-	const href = frappe.utils.escape_html(url || "");
-	const abbrev = shortSha(sha, url);
-	const label = frappe.utils.escape_html(abbrev ? __("commit {0}", [abbrev]) : __("commit"));
-	if (!href || !abbrev) {
-		return label;
-	}
-	return `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
-}
-
-function bindHistoryClicks(frm, wrap) {
-	wrap.find(".opero-history-rebuild").on("click", (e) => {
-		e.preventDefault();
-		rebuildDeploy(frm, $(e.currentTarget).data("sha"));
-	});
+	const label = row.build_url ? __("Log") : __("Commit");
+	return `<a href="${frappe.utils.escape_html(
+		url
+	)}" target="_blank" rel="noopener">${label} ↗</a>`;
 }
 
 function rebuildDeploy(frm, sha) {
 	frappe.confirm(
 		__(
-			"Run the website build for commit {0} again? Use this when the build failed for a reason outside the content, such as a hosting outage.",
-			[frappe.utils.escape_html(shortSha(sha))]
+			"Run the website build for this deploy again? The files are already on GitHub; only the build runs."
 		),
 		() =>
 			frappe.call({
@@ -153,8 +142,10 @@ function rebuildDeploy(frm, sha) {
 						if (row.sha === sha) {
 							row.website_status = result.website_status;
 							row.build_url = result.build_url || row.build_url;
+							row.failure_reason = "";
 						}
 					}
+					renderStatus(frm);
 					renderHistory(frm);
 				},
 			})
@@ -178,6 +169,7 @@ function refreshHistory(frm) {
 		args: { doctype: "Deploy Center", name: "Deploy Center" },
 		callback(r) {
 			frm.doc.deploy_log = (r.message || {}).deploy_log || [];
+			renderStatus(frm);
 			renderHistory(frm);
 		},
 	});

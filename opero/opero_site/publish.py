@@ -45,6 +45,7 @@ DEPLOY_LOG_FIELDS = (
 	"paths",
 	"website_status",
 	"build_url",
+	"failure_reason",
 )
 CONTENT_DOCTYPES = ("Publication", "Employee", "Enterprise", "Partner")
 CONTENT_SINGLES = ("Home Page", "Privacy policy", "Site Settings")
@@ -613,7 +614,7 @@ def preview_pending() -> dict:
 	_require_deploy_permission()
 	files = desk_pending_entries()
 	if not files:
-		return {"files": [], "message": _("Nothing due.")}
+		return {"files": [], "message": _("Nothing to deploy.")}
 	return {"files": files, "message": None}
 
 

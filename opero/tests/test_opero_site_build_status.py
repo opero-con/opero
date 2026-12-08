@@ -4,13 +4,14 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from opero.opero_site.build_status import rebuild_deploy, refresh_build_statuses, website_status_for
-from opero.opero_site.github import ContentRepo, GithubError
+from opero.opero_site.github import ContentRepo, GithubError, first_error_line
 from opero.opero_site.publish import record_deploy
 
 
 class _FakeActionsRepo:
-	def __init__(self, runs=None, error=False):
+	def __init__(self, runs=None, error=False, reasons=None):
 		self.runs = runs or {}
+		self.reasons = reasons or {}
 		self.error = error
 		self.asked = []
 		self.reruns = []
@@ -20,6 +21,9 @@ class _FakeActionsRepo:
 		if self.error:
 			raise GithubError("GitHub GET failed (403).")
 		return self.runs.get(sha)
+
+	def get_run_failure(self, run_id):
+		return self.reasons.get(run_id, "")
 
 	def rerun_workflow_run(self, run_id):
 		self.reruns.append(run_id)
@@ -123,6 +127,51 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 			ContentRepo("t", "r", transport=lambda *a, **k: {}).get_workflow_run("abc", "deploy.yml")
 		)
 
+	def test_failed_build_keeps_the_first_error_from_its_log(self):
+		self.deploy("bad")
+		repo = _FakeActionsRepo(
+			{"bad": {"id": 9, "status": "completed", "conclusion": "failure", "html_url": "u"}},
+			reasons={9: "CLOUDFLARE_API_TOKEN is not set for this repository."},
+		)
+		rows = self.refresh(repo)
+		self.assertEqual(rows["bad"].failure_reason, "CLOUDFLARE_API_TOKEN is not set for this repository.")
+		[subject] = frappe.get_all(
+			"Notification Log", filters={"document_type": "Deploy Center"}, pluck="subject"
+		)
+		self.assertIn("failed to build: CLOUDFLARE_API_TOKEN is not set", subject)
+
+	def test_error_line_skips_script_echoes_and_the_exit_code(self):
+		log = "\n".join(
+			[
+				'2026-12-07T20:18:26Z \x1b[36;1m  echo "::error::The deploy hook did not return a deployment id."',
+				"2026-12-07T20:18:27Z ##[error]API_TOKEN is not set for this repository.",
+				"2026-12-07T20:18:27Z ##[error]Process completed with exit code 1.",
+			]
+		)
+		self.assertEqual(first_error_line(log), "API_TOKEN is not set for this repository.")
+		self.assertEqual(
+			first_error_line("2026-12-07T20:18:27Z ##[error]Process completed with exit code 1."), ""
+		)
+
+	def test_run_failure_reads_the_log_of_the_failed_job(self):
+		def transport(method, url, json=None):
+			self.assertTrue(url.endswith("/actions/runs/9/jobs"))
+			return {"jobs": [{"id": 1, "conclusion": "success"}, {"id": 2, "conclusion": "failure"}]}
+
+		repo = ContentRepo("token", "opero-con/opero-content", transport=transport)
+		with patch.object(repo, "get_job_log", return_value="x ##[error]Build broke.") as get_log:
+			self.assertEqual(repo.get_run_failure(9), "Build broke.")
+		get_log.assert_called_once_with(2)
+
+	def test_new_deploys_keep_older_failure_reasons(self):
+		self.deploy("bad")
+		frappe.db.set_value(
+			"Deploy Log", {"sha": "bad"}, {"website_status": "Failed", "failure_reason": "Build broke."}
+		)
+		self.deploy("next")
+		rows = {row.sha: row for row in frappe.get_single("Deploy Center").deploy_log}
+		self.assertEqual(rows["bad"].failure_reason, "Build broke.")
+
 	def test_github_errors_leave_deploys_building(self):
 		self.deploy("aaa")
 		with patch("opero.opero_site.build_status.frappe.log_error") as log_error:
@@ -136,7 +185,9 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 
 	def test_rebuild_reruns_a_failed_build_and_marks_it_building(self):
 		self.deploy("bad")
-		frappe.db.set_value("Deploy Log", {"sha": "bad"}, "website_status", "Failed")
+		frappe.db.set_value(
+			"Deploy Log", {"sha": "bad"}, {"website_status": "Failed", "failure_reason": "Build broke."}
+		)
 		repo = _FakeActionsRepo(
 			{"bad": {"id": 42, "status": "completed", "html_url": "https://github.com/run/42"}}
 		)
@@ -144,6 +195,7 @@ class TestOperoSiteBuildStatus(FrappeTestCase):
 		self.assertEqual(repo.reruns, [42])
 		row = frappe.db.get_value("Deploy Log", {"sha": "bad"}, ["website_status", "build_url"], as_dict=True)
 		self.assertEqual((row.website_status, row.build_url), ("Building", "https://github.com/run/42"))
+		self.assertFalse(frappe.db.get_value("Deploy Log", {"sha": "bad"}, "failure_reason"))
 
 	def test_rebuild_refuses_deploys_that_did_not_fail(self):
 		self.deploy("aaa")

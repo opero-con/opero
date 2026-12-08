@@ -21,7 +21,10 @@ function loadDeployCenter(frappeOverrides = {}) {
 	const frappe = {
 		ui: { form: { on: (_doctype, handlers) => (context.events = handlers) } },
 		utils: { escape_html: (value) => String(value || "") },
-		datetime: { comment_when: (value) => `when:${value}` },
+		datetime: {
+			comment_when: (value) => `when:${value}`,
+			str_to_user: (value) => `date:${value}`,
+		},
 		user_info: () => ({ fullname: "Lena Hart" }),
 		...frappeOverrides,
 	};
@@ -41,26 +44,21 @@ function loadDeployCenter(frappeOverrides = {}) {
 	return context;
 }
 
-function historyForm(rows, { write = true } = {}) {
-	const out = { html: "", intro: [] };
+function deployForm(rows, { write = true } = {}) {
+	const html = {};
+	const page = { menu: [], primary: [] };
+	page.add_menu_item = (label) => page.menu.push(label);
+	page.set_primary_action = (label) => page.primary.push(label);
 	const frm = {
 		doc: { deploy_log: rows },
+		page,
 		disable_save() {},
 		has_perm: () => write,
-		set_intro: (html, color) => out.intro.push([html, color]),
-		get_field: () => ({ $wrapper: { html: (value) => (out.html = value), find: () => noop } }),
+		get_field: (name) => ({
+			$wrapper: { html: (value) => (html[name] = value), find: () => noop },
+		}),
 	};
-	return { frm, out };
-}
-
-function pendingForm(files, selected = []) {
-	let html = "";
-	const frm = {
-		page: {},
-		_opero_selected: new Set(selected),
-		get_field: () => ({ $wrapper: { html: (value) => (html = value), find: () => noop } }),
-	};
-	return { frm, files, html: () => html };
+	return { frm, html, page };
 }
 
 const DEPLOY = {
@@ -70,55 +68,108 @@ const DEPLOY = {
 	sha: "1234567890",
 	commit_url: "https://example.com/commit/1234567890",
 	build_url: "https://example.com/run/1",
+	website_status: "Live",
 };
 
-test("recent deploys display a relative timestamp", () => {
-	const context = loadDeployCenter();
-	const { frm, out } = historyForm([{ ...DEPLOY, website_status: "Live" }], { write: false });
+test("people who cannot deploy see status and history only", () => {
+	const calls = [];
+	const context = loadDeployCenter({ call: (options) => calls.push(options) });
+	const { frm, html, page } = deployForm([DEPLOY], { write: false });
 
 	context.events.refresh(frm);
 
-	assert.match(out.html, /when:2026-09-18 14:00:00/);
-	assert.match(out.html, /Lena Hart · 2 files/);
+	assert.match(html.status_html, /Website up to date/);
+	assert.match(html.history_html, /when:2026-09-18 14:00:00/);
+	assert.equal(calls.length, 0);
+	assert.deepEqual(page.menu, []);
 });
 
-test("the intro shows what the website shows now, or that the last deploy failed", () => {
-	const context = loadDeployCenter();
-	const live = historyForm([
-		{ ...DEPLOY, website_status: "Building", sha: "abc" },
-		{ ...DEPLOY, website_status: "Live" },
-	]);
-	context.renderHistory(live.frm);
-	assert.match(
-		live.out.intro[0][0],
-		/^Website now: .*commit 1234567.* · a newer deploy is building$/
-	);
-	assert.equal(live.out.intro[0][1], "green");
+test("deployers get Deploy as the one button and the rare actions in the menu", () => {
+	const context = loadDeployCenter({ call: () => {} });
+	const { frm, page } = deployForm([DEPLOY]);
 
-	const failed = historyForm([{ ...DEPLOY, website_status: "Failed" }]);
-	context.renderHistory(failed.frm);
-	assert.match(failed.out.intro[0][0], /did not reach the website/);
-	assert.equal(failed.out.intro[0][1], "red");
+	context.events.refresh(frm);
+
+	assert.deepEqual(page.primary, ["Deploy"]);
+	assert.deepEqual(page.menu, ["Check GitHub again", "Load all from website"]);
 });
 
-test("only failed deploys offer Rebuild, and only to people who can deploy", () => {
-	const context = loadDeployCenter();
+test("a live website shows when and by whom it was deployed", () => {
+	const { statusHtml } = loadDeployCenter();
+	const html = statusHtml([DEPLOY], true);
+
+	assert.match(html, /indicator green opero-status__title">Website up to date/);
+	assert.match(html, /Deployed when:2026-09-18 14:00:00 by Lena Hart · 2 files/);
+	assert.match(html, /href="https:\/\/example.com\/run\/1"[^>]*>Log ↗/);
+	assert.doesNotMatch(html, /Rebuild/);
+});
+
+test("a failed build says why, what the website still shows, and offers Rebuild to deployers", () => {
+	const { statusHtml } = loadDeployCenter();
 	const rows = [
-		{ ...DEPLOY, website_status: "Failed", sha: "bad" },
-		{ ...DEPLOY, website_status: "Live", sha: "good" },
+		{
+			...DEPLOY,
+			website_status: "Failed",
+			sha: "bad",
+			failure_reason: "API_TOKEN is not set for this repository.",
+		},
+		{ ...DEPLOY, deployed_on: "2026-11-04 10:26:00" },
 	];
 
-	const writer = historyForm(rows);
-	context.renderHistory(writer.frm);
-	assert.equal((writer.out.html.match(/opero-history-rebuild/g) || []).length, 1);
-	assert.match(writer.out.html, /data-sha="bad">Rebuild/);
+	const html = statusHtml(rows, true);
+	assert.match(html, /Website build failed/);
+	assert.match(html, /API_TOKEN is not set for this repository\./);
+	assert.match(html, /The website still shows the deploy of date:2026-11-04 10:26:00\./);
+	assert.match(
+		html,
+		/class="btn btn-sm btn-default opero-status-rebuild" data-sha="bad">Rebuild/
+	);
 
-	const reader = historyForm(rows, { write: false });
-	context.renderHistory(reader.frm);
-	assert.doesNotMatch(reader.out.html, /Rebuild/);
+	assert.doesNotMatch(statusHtml(rows, false), /Rebuild/);
+	assert.match(
+		statusHtml([{ ...rows[0], failure_reason: "" }], true),
+		/The build log has the reason\./
+	);
 });
 
-test("Rebuild asks first, then marks the deploy Building and checks again later", () => {
+test("a running build says when it started and what the website shows meanwhile", () => {
+	const { statusHtml } = loadDeployCenter();
+	const html = statusHtml([{ ...DEPLOY, website_status: "Building" }], true);
+
+	assert.match(html, /indicator orange opero-status__title">Building/);
+	assert.match(
+		html,
+		/Started when:2026-09-18 14:00:00 by Lena Hart\. No deploy from Desk has reached the website yet\./
+	);
+});
+
+test("history shows three deploys and offers the rest", () => {
+	const context = loadDeployCenter();
+	const rows = [1, 2, 3, 4, 5].map((day) => ({
+		...DEPLOY,
+		deployed_on: `2026-11-0${day} 10:00:00`,
+	}));
+	const { frm, html } = deployForm(rows);
+
+	context.renderHistory(frm);
+
+	assert.equal((html.history_html.match(/<tr>/g) || []).length, 3);
+	assert.match(html.history_html, /Show 2 more/);
+	frm._opero_history_all = true;
+	context.renderHistory(frm);
+	assert.equal((html.history_html.match(/<tr>/g) || []).length, 5);
+	assert.doesNotMatch(html.history_html, /Show \d more/);
+});
+
+test("history is polled only while a deploy is building", () => {
+	const context = loadDeployCenter();
+	context.renderHistory(deployForm([DEPLOY]).frm);
+	assert.equal(context.timers, undefined);
+	context.renderHistory(deployForm([{ ...DEPLOY, website_status: "Building" }]).frm);
+	assert.equal(context.timers[0].ms, 30000);
+});
+
+test("Rebuild asks first, then shows the deploy as Building", () => {
 	const calls = [];
 	const context = loadDeployCenter({
 		confirm: (message, yes) => yes(),
@@ -129,131 +180,72 @@ test("Rebuild asks first, then marks the deploy Building and checks again later"
 			});
 		},
 	});
-	const { frm, out } = historyForm([{ ...DEPLOY, website_status: "Failed", sha: "bad" }]);
+	const { frm, html } = deployForm([
+		{ ...DEPLOY, website_status: "Failed", sha: "bad", failure_reason: "Broke." },
+	]);
 
 	context.rebuildDeploy(frm, "bad");
 
 	assert.equal(calls[0].method, "opero.opero_site.build_status.rebuild_deploy");
 	assert.equal(calls[0].args.sha, "bad");
-	assert.equal(frm.doc.deploy_log[0].website_status, "Building");
-	assert.equal(frm.doc.deploy_log[0].build_url, "https://example.com/run/2");
-	assert.match(out.html, /indicator-pill orange/);
-	assert.equal(context.timers.at(-1).ms, 30000);
+	assert.equal(frm.doc.deploy_log[0].failure_reason, "");
+	assert.match(html.status_html, /Building/);
+	assert.match(html.status_html, /run\/2/);
 });
 
-test("history is polled only while a deploy is building", () => {
-	const context = loadDeployCenter();
-	context.renderHistory(historyForm([{ ...DEPLOY, website_status: "Live" }]).frm);
-	assert.equal(context.timers, undefined);
-	context.renderHistory(historyForm([{ ...DEPLOY, website_status: "Building" }]).frm);
-	assert.equal(context.timers.length, 1);
-});
+test("each change reads as title, type and a plain verb", () => {
+	const { changeRowHtml } = loadDeployCenter();
+	const row = (fields) =>
+		changeRowHtml({ action: "update", path: "content/publications/guide.md", ...fields });
 
-test("only website content files offer Load from website", () => {
-	const { pendingRowHtml } = loadDeployCenter();
-
-	assert.match(
-		pendingRowHtml({
-			action: "update",
-			path: "content/privacy/privacy.md",
-			title: "Privacy policy",
-		}),
-		/class="small opero-pending-load" data-path="content\/privacy\/privacy.md"/
-	);
-	assert.doesNotMatch(
-		pendingRowHtml({ action: "update", path: "media/homepage/hero.jpg", title: "hero.jpg" }),
-		/opero-pending-load/
-	);
-});
-
-test("pending rows show their record's website status and a Show changes link", () => {
-	const { pendingRowHtml } = loadDeployCenter();
-	const html = pendingRowHtml({
-		action: "update",
-		path: "content/publications/guide.md",
+	const publish = row({
 		title: "Field guide",
+		group: "Publications",
 		website_status: "To publish",
 		doctype: "Publication",
 		docname: "PUB-00001",
 	});
+	assert.match(
+		publish,
+		/<td title="content\/publications\/guide.md"><a href="#" class="opero-pending-open" data-doctype="Publication" data-docname="PUB-00001">Field guide<\/a><\/td>/
+	);
+	assert.match(publish, /<td class="text-muted">Publication<\/td>\s*<td>Publish<\/td>/);
+	assert.match(publish, /opero-pending-load/);
 
 	assert.match(
-		html,
-		/<span class="indicator-pill blue">To publish<\/span> <strong>Field guide<\/strong>/
+		row({ group: "Team", website_status: "To unpublish" }),
+		/Team member<\/td>\s*<td>Unpublish/
 	);
 	assert.match(
-		html,
-		/class="opero-pending-diff" data-path="content\/publications\/guide.md">Show changes/
+		row({ group: "Site pages", website_status: "To update" }),
+		/Site page<\/td>\s*<td>Update/
 	);
-	assert.match(html, /data-doctype="Publication" data-docname="PUB-00001">Open record/);
-});
-
-test("loading one file removes only that row", () => {
-	const calls = [];
-	const alerts = [];
-	const context = loadDeployCenter({
-		confirm: (message, yes) => yes(),
-		call: (options) => {
-			calls.push(options);
-			options.callback({ message: { message: "Loaded Privacy policy from the website." } });
-		},
-		show_alert: (options) => alerts.push(options),
+	const media = changeRowHtml({
+		action: "delete",
+		path: "media/team/old.jpg",
+		title: "old.jpg",
+		group: "Other",
 	});
-	const form = pendingForm([]);
-	form.frm._opero_pending_files = [
-		{ action: "update", path: "content/privacy/privacy.md", title: "Privacy policy" },
-		{ action: "update", path: "content/team/anita.md", title: "Anita", group: "Team" },
-	];
-
-	context.loadFileFromWebsite(form.frm, "content/privacy/privacy.md", "Privacy policy");
-
-	assert.equal(calls[0].method, "opero.opero_site.load.load_file_from_website");
-	assert.equal(calls[0].args.path, "content/privacy/privacy.md");
-	assert.equal(
-		form.frm._opero_pending_files.map((row) => row.path).join(),
-		"content/team/anita.md"
-	);
-	assert.doesNotMatch(form.html(), /Privacy policy/);
-	assert.match(form.html(), /Anita/);
-	assert.equal(alerts[0].message, "Loaded Privacy policy from the website.");
+	assert.match(media, /File<\/td>\s*<td>Remove/);
+	assert.doesNotMatch(media, /opero-pending-load/);
 });
 
-test("pending rows start unchecked and keep a selection that is still pending", () => {
+test("changes are listed by type, then title, and keep a selection that is still pending", () => {
 	const { renderPending } = loadDeployCenter();
-	const rows = [
+	const files = [
+		{ action: "update", path: "content/team/b.md", title: "Bea", group: "Team" },
 		{
 			action: "update",
-			path: "content/publications/finished.md",
-			title: "Finished",
+			path: "content/publications/z.md",
+			title: "Zebra",
 			group: "Publications",
 		},
 		{
 			action: "update",
-			path: "content/publications/trainee.md",
-			title: "Trainee",
+			path: "content/publications/a.md",
+			title: "Aloe",
 			group: "Publications",
 		},
-	];
-	const form = pendingForm(rows, [
-		"content/publications/finished.md",
-		"content/publications/gone.md",
-	]);
-
-	renderPending(form.frm, form.frm.get_field().$wrapper, { files: rows });
-
-	assert.match(form.html(), /data-path="content\/publications\/finished.md" checked>/);
-	assert.match(
-		form.html(),
-		/class="opero-pending-select" data-path="content\/publications\/trainee.md">/
-	);
-	assert.deepEqual([...form.frm._opero_selected], ["content/publications/finished.md"]);
-});
-
-test("groups follow the page order and collapsed groups stay collapsed", () => {
-	const { renderPending } = loadDeployCenter();
-	const rows = [
-		{ action: "update", path: "content/team/a.md", title: "A", group: "Team" },
-		{ action: "update", path: "content/partners/p.md", title: "P", group: "Partners" },
 		{
 			action: "update",
 			path: "content/homepage/home.md",
@@ -261,50 +253,47 @@ test("groups follow the page order and collapsed groups stay collapsed", () => {
 			group: "Site pages",
 		},
 	];
-	const form = pendingForm(rows);
-	form.frm._opero_collapsed = new Set(["Team"]);
+	const { frm, html } = deployForm([]);
+	frm._opero_selected = new Set(["content/team/b.md", "content/team/gone.md"]);
 
-	renderPending(form.frm, form.frm.get_field().$wrapper, { files: rows });
+	renderPending(frm, frm.get_field("pending_html").$wrapper, { files });
 
-	const groups = [
-		...form.html().matchAll(/opero-pending-group[^"]*" data-group="([^"]+)"/g),
-	].map((match) => match[1]);
-	assert.deepEqual(groups, ["Site pages", "Team", "Partners"]);
-	assert.match(form.html(), /opero-pending-group is-collapsed" data-group="Team"/);
-});
-
-test("the filter matches status, and search matches title or file", () => {
-	const { rowMatches } = loadDeployCenter();
-	const row = {
-		website_status: "To update",
-		title: "Annual report",
-		path: "content/publications/annual.md",
-	};
-
-	assert.equal(rowMatches(row, "", ""), true);
-	assert.equal(rowMatches(row, "To update", "REPORT"), true);
-	assert.equal(rowMatches(row, "To update", "annual.md"), true);
-	assert.equal(rowMatches(row, "To publish", ""), false);
-	assert.equal(rowMatches(row, "", "brochure"), false);
-});
-
-test("the deploy bar summarises the selection", () => {
-	const { selectionSummary } = loadDeployCenter();
-	const files = [
-		{ action: "update", path: "a" },
-		{ action: "update", path: "b" },
-		{ action: "delete", path: "c" },
-	];
-
-	assert.equal(selectionSummary(files, new Set()), "");
-	assert.equal(
-		selectionSummary(files, new Set(["a", "b", "c"])),
-		"3 selected · 2 updates, 1 removal"
+	const titles = [...html.pending_html.matchAll(/<td title="[^"]+">([^<]+)</g)].map(
+		(match) => match[1]
 	);
-	assert.equal(selectionSummary(files, new Set(["c"])), "1 selected · 1 removal");
+	assert.deepEqual(titles, ["Home Page", "Aloe", "Zebra", "Bea"]);
+	assert.match(html.pending_html, /data-path="content\/team\/b.md" checked>/);
+	assert.deepEqual([...frm._opero_selected], ["content/team/b.md"]);
+	assert.equal(frm.page.primary.at(-1), "Deploy 1");
+	assert.doesNotMatch(html.pending_html, /opero-changes-search/);
 });
 
-test("Deploy selected asks for a selection before calling the server", () => {
+test("search appears only for long lists", () => {
+	const { renderPending } = loadDeployCenter();
+	const files = Array.from({ length: 16 }, (_value, index) => ({
+		action: "update",
+		path: `content/publications/p${index}.md`,
+		title: `P${index}`,
+		group: "Publications",
+	}));
+	const { frm, html } = deployForm([]);
+
+	renderPending(frm, frm.get_field("pending_html").$wrapper, { files });
+
+	assert.match(html.pending_html, /opero-changes-search/);
+});
+
+test("an empty list says there is nothing to deploy", () => {
+	const { renderPending } = loadDeployCenter();
+	const { frm, html } = deployForm([]);
+
+	renderPending(frm, frm.get_field("pending_html").$wrapper, { files: [] });
+
+	assert.match(html.pending_html, /Nothing to deploy\./);
+	assert.equal(frm.page.primary.at(-1), "Deploy");
+});
+
+test("Deploy asks for a ticked change before calling the server", () => {
 	const calls = [];
 	const messages = [];
 	const context = loadDeployCenter({
@@ -315,10 +304,10 @@ test("Deploy selected asks for a selection before calling the server", () => {
 	context.reviewSelectedDeploy({ _opero_selected: new Set() });
 
 	assert.equal(calls.length, 0);
-	assert.match(messages[0], /Select the changes to deploy/);
+	assert.match(messages[0], /Tick the changes to deploy/);
 });
 
-test("Deploy selected confirms a short summary and deploys exactly the server's paths", () => {
+test("the confirmation lists exactly what will happen and deploys the server's paths", () => {
 	const calls = [];
 	const confirms = [];
 	const context = loadDeployCenter({
@@ -333,6 +322,7 @@ test("Deploy selected confirms a short summary and deploys exactly the server's 
 								action: "update",
 								path: "content/partners/new.md",
 								title: "New Name",
+								website_status: "To update",
 							},
 							{
 								action: "delete",
@@ -349,15 +339,59 @@ test("Deploy selected confirms a short summary and deploys exactly the server's 
 			yes();
 		},
 	});
-	const form = pendingForm([], ["content/partners/new.md"]);
+	const { frm } = deployForm([]);
+	frm._opero_selected = new Set(["content/partners/new.md"]);
 
-	context.reviewSelectedDeploy(form.frm);
+	context.reviewSelectedDeploy(frm);
 
-	assert.deepEqual([...calls[0].args.paths], ["content/partners/new.md"]);
-	assert.equal(
+	assert.match(
 		confirms[0],
-		"Deploy 1 update, 1 removal to the website? Unselected changes stay queued. This includes 1 file a rename left behind."
+		/<li>Update New Name<\/li><li>Remove Old Name <span class="text-muted">\(left by a rename\)<\/span><\/li>/
 	);
+	assert.match(confirms[0], /Unticked changes stay waiting\.$/);
 	assert.equal(calls[1].method, "opero.opero_site.publish.deploy_selected");
 	assert.deepEqual(calls[1].args.paths, ["content/partners/new.md", "content/partners/old.md"]);
+});
+
+test("long confirmations count each kind of change instead", () => {
+	const { selectedDeployMessage } = loadDeployCenter();
+	const files = Array.from({ length: 12 }, (_value, index) => ({
+		action: index < 3 ? "delete" : "update",
+		path: `content/team/p${index}.md`,
+		website_status: index < 3 ? "" : "To publish",
+	}));
+
+	assert.match(selectedDeployMessage(files), /<li>Remove: 3<\/li><li>Publish: 9<\/li>/);
+});
+
+test("loading one file from the website removes only that row", () => {
+	const calls = [];
+	const alerts = [];
+	const context = loadDeployCenter({
+		confirm: (message, yes) => yes(),
+		call: (options) => {
+			calls.push(options);
+			options.callback({ message: { message: "Loaded Privacy policy from the website." } });
+		},
+		show_alert: (options) => alerts.push(options),
+	});
+	const { frm, html } = deployForm([]);
+	frm._opero_pending_files = [
+		{
+			action: "update",
+			path: "content/privacy/privacy.md",
+			title: "Privacy policy",
+			group: "Site pages",
+		},
+		{ action: "update", path: "content/team/anita.md", title: "Anita", group: "Team" },
+	];
+
+	context.loadFileFromWebsite(frm, "content/privacy/privacy.md", "Privacy policy");
+
+	assert.equal(calls[0].method, "opero.opero_site.load.load_file_from_website");
+	assert.equal(calls[0].args.path, "content/privacy/privacy.md");
+	assert.equal(frm._opero_pending_files.map((row) => row.path).join(), "content/team/anita.md");
+	assert.doesNotMatch(html.pending_html, /Privacy policy/);
+	assert.match(html.pending_html, /Anita/);
+	assert.equal(alerts[0].message, "Loaded Privacy policy from the website.");
 });
