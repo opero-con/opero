@@ -160,7 +160,7 @@ const ALLOCATIONS = {
 };
 const BRIAN = () => ({
 	name: "row1",
-	doctype: "Task Time Allocation",
+	doctype: "Task Time Budget",
 	personnel: "EMP-1",
 	hours: 40,
 	committed: 25,

@@ -67,7 +67,7 @@ def merge_duplicate_budget_rows():
 	duplicates = frappe.db.sql(
 		"""
 		SELECT parent, personnel, SUM(hours) AS hours
-		FROM `tabTask Time Allocation`
+		FROM `tabTask Time Budget`
 		WHERE parenttype = 'Task' AND personnel IS NOT NULL
 		GROUP BY parent, personnel
 		HAVING COUNT(*) > 1
@@ -76,10 +76,10 @@ def merge_duplicate_budget_rows():
 	)
 	for row in duplicates:
 		rows = frappe.get_all(
-			"Task Time Allocation",
+			"Task Time Budget",
 			filters={"parent": row.parent, "parenttype": "Task", "personnel": row.personnel},
 			pluck="name",
 			order_by="idx",
 		)
-		frappe.db.set_value("Task Time Allocation", rows[0], "hours", flt(row.hours))
-		frappe.db.delete("Task Time Allocation", {"name": ["in", rows[1:]]})
+		frappe.db.set_value("Task Time Budget", rows[0], "hours", flt(row.hours))
+		frappe.db.delete("Task Time Budget", {"name": ["in", rows[1:]]})

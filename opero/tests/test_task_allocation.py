@@ -32,7 +32,7 @@ class TestTaskBudget(FrappeTestCase):
 
 	def _budget(self, hours, employee=None):
 		return self._record(
-			"Task Time Allocation",
+			"Task Time Budget",
 			parent=self.task,
 			parenttype="Task",
 			parentfield="custom_budget",
@@ -84,7 +84,7 @@ class TestTaskBudget(FrappeTestCase):
 		self.assertEqual(self._row(), (20, 20, 0))
 
 	def _lower_budget(self, hours):
-		frappe.db.set_value("Task Time Allocation", {"parent": self.task}, "hours", hours)
+		frappe.db.set_value("Task Time Budget", {"parent": self.task}, "hours", hours)
 		task_allocation.update_budget_usage(self.task, self.employee)
 
 	def _amend(self, allocation, hours):
@@ -158,9 +158,7 @@ class TestTaskBudget(FrappeTestCase):
 
 	def test_budget_rows_are_edited_in_the_time_budget_table(self):
 		field = frappe.get_meta("Task").get_field("custom_budget")
-		self.assertEqual(
-			(field.label, field.options, field.hidden), ("Time Budget", "Task Time Allocation", 1)
-		)
+		self.assertEqual((field.label, field.options, field.hidden), ("Time Budget", "Task Time Budget", 1))
 
 	def test_task_keeps_one_allocated_total(self):
 		meta = frappe.get_meta("Task")
@@ -324,7 +322,7 @@ class TestTaskBudget(FrappeTestCase):
 	def test_patch_merges_duplicates_and_records_overruns(self):
 		self._budget(1)
 		allocation = self._submit(1)
-		frappe.db.delete("Task Time Allocation", {"parent": self.task})
+		frappe.db.delete("Task Time Budget", {"parent": self.task})
 		self._budget(3)
 		self._budget(4)
 		other = self._record("Employee", first_name="Budget other", employee_name="Budget other")
@@ -365,7 +363,7 @@ class TestTaskAllocation(FrappeTestCase):
 
 	def _budget(self, task):
 		self._record(
-			"Task Time Allocation",
+			"Task Time Budget",
 			parent=task,
 			parenttype="Task",
 			parentfield="custom_budget",

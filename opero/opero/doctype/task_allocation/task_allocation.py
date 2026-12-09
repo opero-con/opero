@@ -170,7 +170,7 @@ def get_allocated_hours(**filters):
 def get_budget(task, employee):
 	"""The employee's Time Budget row on the task, or None."""
 	rows = frappe.get_all(
-		"Task Time Allocation",
+		"Task Time Budget",
 		filters={"parent": task, "parenttype": "Task", "personnel": employee},
 		fields=["name", "hours", "committed", "overrun"],
 		order_by="idx",
@@ -211,17 +211,17 @@ def update_budget_usage(task, employee):
 	overrun = get_overrun(usage.hours, budget.hours if budget else 0)
 	values = {"committed": flt(usage.hours), "overrun": overrun}
 	if budget:
-		frappe.db.set_value("Task Time Allocation", budget.name, values)
+		frappe.db.set_value("Task Time Budget", budget.name, values)
 		return
 	if not overrun:
 		return
 	frappe.get_doc(
 		{
-			"doctype": "Task Time Allocation",
+			"doctype": "Task Time Budget",
 			"parent": task,
 			"parenttype": "Task",
 			"parentfield": "custom_budget",
-			"idx": frappe.db.count("Task Time Allocation", {"parent": task, "parenttype": "Task"}) + 1,
+			"idx": frappe.db.count("Task Time Budget", {"parent": task, "parenttype": "Task"}) + 1,
 			"personnel": employee,
 			"hours": 0,
 			**values,
@@ -441,7 +441,7 @@ def get_allocation_grid(task):
 	budgets = frappe.db.sql(
 		"""
 		SELECT b.personnel AS employee, e.employee_name, b.hours, b.overrun
-		FROM `tabTask Time Allocation` b LEFT JOIN `tabEmployee` e ON e.name = b.personnel
+		FROM `tabTask Time Budget` b LEFT JOIN `tabEmployee` e ON e.name = b.personnel
 		WHERE b.parent = %s AND b.parenttype = 'Task' AND IFNULL(b.personnel, '') != ''
 		""",
 		task,

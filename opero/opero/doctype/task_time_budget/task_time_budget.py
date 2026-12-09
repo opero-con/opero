@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class TaskTimeAllocation(Document):
+class TaskTimeBudget(Document):
 	pass
