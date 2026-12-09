@@ -187,3 +187,4 @@ opero.patches.v0_4.set_timesheet_currency_to_company
 opero.patches.v0_4.make_rate_factors_project_owned
 opero.patches.v0_4.describe_track_costs_as_a_warning
 opero.patches.v0_4.remove_legacy_time_allocation_doctypes
+opero.patches.v0_4.show_consultant_task_orders_on_task

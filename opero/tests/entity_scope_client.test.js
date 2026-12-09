@@ -78,3 +78,18 @@ test("escapes entity labels", async () => {
 	const session = { company: "Opero Services", label: "<i>Opero</i>" };
 	assert.match(await headlineFor(session, "ACME"), /session is in <b>&lt;i>Opero&lt;\/i><\/b>$/);
 });
+
+test("offers only tasks on the consultant task order's project", () => {
+	const entity = loadEntityScope(null);
+	const queries = {};
+	const frm = {
+		doctype: "Consultant Task Order",
+		doc: { project: "PROJ-0001" },
+		set_query: (field, query) => (queries[field] = query),
+	};
+	entity.apply_link_filters(frm, entity.SCOPED["Consultant Task Order"]);
+
+	assert.equal(queries.task().filters.project, "PROJ-0001");
+	frm.doc.project = "PROJ-0002";
+	assert.equal(queries.task().filters.project, "PROJ-0002");
+});
