@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The month figures in Timesheet Report V10 open TTD Summary for that person and month, like the Resource Planner reports, instead of Task Time Distribution Report, which no longer exists. The unused drill-down script for the missing Resource Planner V3 report is removed
+
 ## 0.3.15 — 2026-12-09
 
 ### Added
