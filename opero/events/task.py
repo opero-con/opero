@@ -79,9 +79,7 @@ def _update_budget_usage(doc):
 	]
 	if missing:
 		frappe.throw(
-			_("Keep the Time Budget rows of people with submitted allocations: {0}").format(
-				", ".join(missing)
-			),
+			_("Keep the Time Budget rows of people with allocations: {0}").format(", ".join(missing)),
 			title=_("Budget row needed"),
 		)
 	for personnel, row in rows.items():

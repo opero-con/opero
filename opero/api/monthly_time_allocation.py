@@ -41,8 +41,27 @@ def get_distribution(task, employee, include_past=False):
 
 
 @frappe.whitelist(methods=["POST"])
-def create_distribution(task, employee, rows, submit=False):
+def create_distribution(task, employee, rows):
 	frappe.get_doc("Task", task).check_permission("read")
-	return monthly_time_allocation.create_distribution(
-		task, employee, frappe.parse_json(rows), submit=sbool(submit)
-	)
+	return monthly_time_allocation.create_distribution(task, employee, frappe.parse_json(rows))
+
+
+@frappe.whitelist()
+def get_month_allocation(task, employee, month_start):
+	frappe.get_doc("Task", task).check_permission("read")
+	doc = monthly_time_allocation.get_month_allocation(task, employee, frappe.utils.getdate(month_start))
+	return {"name": None if doc.is_new() else doc.name, "hours": doc.hours, "deliverables": doc.deliverables}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_allocation(task, employee, month_start, hours, deliverables=None):
+	frappe.get_doc("Task", task).check_permission("read")
+	return monthly_time_allocation.set_allocation(task, employee, month_start, hours, deliverables)
+
+
+@frappe.whitelist(methods=["POST"])
+def free_unused_hours(name):
+	doc = frappe.get_doc("Monthly Time Allocation", name)
+	before = doc.hours
+	doc.free_unused_hours()
+	return {"month": doc.month_label, "hours": doc.hours, "freed": before - doc.hours}

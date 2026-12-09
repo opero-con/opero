@@ -22,8 +22,7 @@
   "column_break_hours",
   "hours",
   "section_break_deliverables",
-  "deliverables",
-  "amended_from"
+  "deliverables"
  ],
  "fields": [
   {
@@ -135,22 +134,11 @@
   {
    "fieldname": "deliverables",
    "label": "Deliverables",
-   "fieldtype": "Small Text",
-   "allow_on_submit": 1
-  },
-  {
-   "fieldname": "amended_from",
-   "label": "Amended From",
-   "fieldtype": "Link",
-   "options": "Monthly Time Allocation",
-   "read_only": 1,
-   "no_copy": 1,
-   "print_hide": 1,
-   "search_index": 1
+   "fieldtype": "Small Text"
   }
  ],
  "links": [],
- "modified": "2026-12-09 12:10:00.000000",
+ "modified": "2026-12-09 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Monthly Time Allocation",
@@ -167,10 +155,7 @@
    "export": 1,
    "share": 1,
    "print": 1,
-   "email": 1,
-   "submit": 1,
-   "cancel": 1,
-   "amend": 1
+   "email": 1
   },
   {
    "role": "Projects Manager",
@@ -182,10 +167,7 @@
    "export": 1,
    "share": 1,
    "print": 1,
-   "email": 1,
-   "submit": 1,
-   "cancel": 1,
-   "amend": 1
+   "email": 1
   },
   {
    "role": "Projects User",
@@ -197,10 +179,19 @@
    "export": 1,
    "share": 1,
    "print": 1,
-   "email": 1,
-   "submit": 0,
-   "cancel": 0,
-   "amend": 0
+   "email": 1
+  },
+  {
+   "role": "Time Allocation Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1,
+   "print": 1,
+   "email": 1
   }
  ],
  "sort_field": "month_start",
@@ -208,5 +199,5 @@
  "states": [],
  "title_field": "personnel_name",
  "track_changes": 1,
- "is_submittable": 1
+ "is_submittable": 0
 }

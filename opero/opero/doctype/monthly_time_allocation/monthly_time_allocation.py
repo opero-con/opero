@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from urllib.parse import quote
 
 import frappe
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
@@ -16,49 +17,93 @@ from frappe.utils import (
 	today,
 )
 
+from opero.events.timesheet import get_submission_cutoff
 from opero.opero.report.weekly_hours.weekly_hours import WeeklyHours
 
 HOURS_TOLERANCE = 0.000001
+MONTH_LOCK_BYPASS_ROLE = "Time Allocation Manager"
+FREE_UNUSED_HOURS_LINK = "opero-free-unused-hours"
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 class MonthlyTimeAllocation(Document):
-	"""Planned hours for one employee on one task in one month; only submitted records count."""
+	"""Planned hours for one employee on one task in one month, edited in place."""
 
 	def validate(self):
 		self.month_start = get_month_start(self.month, self.year)
 		self.project = frappe.db.get_value("Task", self.task, "project")
-		if self.docstatus == 1:
-			self.validate_budget_row()
-			self.warn_over_capacity()
-			self.validate_within_budget()
+		self.validate_one_per_month()
+		self.validate_month_open()
+		self.validate_budget_row()
+		self.validate_within_budget()
+		self.validate_timesheets_stay_covered(flt(self.hours), self.previous_hours)
+		self.warn_over_capacity()
 
-	def on_submit(self):
+	def on_update(self):
+		self.update_totals()
+
+	def on_trash(self):
+		self.validate_month_open()
+		self.validate_timesheets_stay_covered(0, flt(self.hours))
+
+	def after_delete(self):
+		self.update_totals()
+
+	def free_unused_hours(self):
+		"""Lower a past month to the hours submitted on timesheets, even when the month is locked."""
+		if getdate(self.month_start) >= get_first_day(today()):
+			frappe.throw(_("Only past months can be freed; {0} is still open.").format(self.month_label))
+		self.hours = self.submitted_hours
+		self.flags.free_unused_hours = True
+		self.save()
+
+	def update_totals(self):
 		if not self.flags.skip_totals:
 			update_allocated_totals(self.task)
 			update_budget_usage(self.task, self.employee)
 
-	def before_cancel(self):
-		self.validate_timesheets_stay_covered()
+	@property
+	def previous_hours(self):
+		before = self.get_doc_before_save()
+		return flt(before.hours) if before else 0
 
-	def on_cancel(self):
-		update_allocated_totals(self.task)
-		update_budget_usage(self.task, self.employee)
-
-	def validate_timesheets_stay_covered(self):
-		remaining = get_allocated_hours(
-			task=self.task, employee=self.employee, month_start=self.month_start, name=("!=", self.name)
-		)
-		submitted = self.submitted_hours
-		if submitted > remaining + HOURS_TOLERANCE:
+	def validate_one_per_month(self):
+		other = get_same_task_allocations(self.task, self.employee, self.month_start, exclude=self.name)
+		if other:
 			frappe.throw(
-				_(
-					"{0} has submitted {1}h on this task for {2}; cancelling leaves only {3}h allocated. "
-					"Submit a replacement allocation first."
-				).format(
-					self.personnel_name or self.employee, f"{submitted:g}", self.month_label, f"{remaining:g}"
-				)
+				_("{0} already has an allocation on this task for {1}: {2}. Edit that one instead.").format(
+					self.personnel_name or self.employee,
+					self.month_label,
+					get_link_to_form("Monthly Time Allocation", other[0].name),
+				),
+				title=_("Month already allocated"),
 			)
+
+	def validate_month_open(self):
+		if self.flags.free_unused_hours or MONTH_LOCK_BYPASS_ROLE in frappe.get_roles():
+			return
+		cutoff = get_submission_cutoff(self.month_start)
+		if getdate(today()) > cutoff:
+			frappe.throw(
+				_("{0} closed on {1}, when its timesheets were due. Ask a {2} to change it.").format(
+					self.month_label, cutoff.strftime("%d %b %Y"), _(MONTH_LOCK_BYPASS_ROLE)
+				),
+				title=_("Month closed"),
+			)
+
+	def validate_timesheets_stay_covered(self, hours, previous):
+		"""Refuse lowering a month below the hours already submitted on timesheets."""
+		if hours >= previous:
+			return
+		submitted = self.submitted_hours
+		if hours + HOURS_TOLERANCE >= submitted:
+			return
+		frappe.throw(
+			_("{0} has submitted {1}h on this task for {2}, so the month cannot go below {1}h.").format(
+				self.personnel_name or self.employee, f"{submitted:g}", self.month_label
+			),
+			title=_("Below submitted timesheets"),
+		)
 
 	def warn_over_capacity(self):
 		capacity = get_capacity(self.employee, self.month_start, exclude=self.name)
@@ -95,29 +140,30 @@ class MonthlyTimeAllocation(Document):
 			)
 
 	def validate_within_budget(self):
-		"""Refuse hours past the person's task budget; an amendment that lowers hours stays allowed."""
+		"""Refuse raising hours past the person's task budget; lowering them is always allowed."""
+		if flt(self.hours) <= self.previous_hours + HOURS_TOLERANCE:
+			return
 		budget = get_budget(self.task, self.employee)
 		others = get_allocated_hours(task=self.task, employee=self.employee, name=("!=", self.name))
 		if others + flt(self.hours) <= budget.hours + HOURS_TOLERANCE:
 			return
-		if self.amended_from and flt(self.hours) <= self.amended_hours + HOURS_TOLERANCE:
-			return
+		left = max(budget.hours - others, 0)
+		limit = _("{0} can take at most {1}h of {2}'s {3}h budget").format(
+			self.month_label,
+			f"{left:g}",
+			self.personnel_name or self.employee,
+			f"{budget.hours:g}",
+		)
+		if others > HOURS_TOLERANCE:
+			limit += _("; other months hold {0}h").format(f"{others:g}")
 		frappe.throw(
-			_(
-				"{0}'s budget on this task is {1}h and {2}h is already allocated, so {3}h is left. "
-				"Lower the hours, free hours from another month's allocation, or ask the PM to raise the budget."
-			).format(
-				self.personnel_name or self.employee,
-				f"{budget.hours:g}",
-				f"{others:g}",
-				f"{max(budget.hours - others, 0):g}",
+			f"<p>{limit}.</p>"
+			+ (
+				get_unused_months_html(self.task, self.employee, exclude=self.name, limit=left)
+				or f"<p>{_('Raise the budget to allocate more.')}</p>"
 			),
 			title=_("Over the task budget"),
 		)
-
-	@property
-	def amended_hours(self):
-		return flt(frappe.db.get_value("Monthly Time Allocation", self.amended_from, "hours"))
 
 	@property
 	def month_label(self):
@@ -160,10 +206,10 @@ def update_project_allocated_hours(project):
 
 
 def get_allocated_hours(**filters):
-	"""Sum of submitted allocation hours matching the filters."""
+	"""Sum of allocation hours matching the filters."""
 	rows = frappe.get_all(
 		"Monthly Time Allocation",
-		filters={**filters, "docstatus": 1},
+		filters=filters,
 		fields=[{"SUM": "hours", "as": "hours"}],
 	)
 	return flt(rows[0].hours) if rows else 0
@@ -192,10 +238,10 @@ def get_overrun(allocated, budget_hours):
 
 
 def get_budget_usage(task):
-	"""Submitted allocation hours per employee on the task."""
+	"""Allocation hours per employee on the task."""
 	rows = frappe.get_all(
 		"Monthly Time Allocation",
-		filters={"task": task, "docstatus": 1},
+		filters={"task": task},
 		fields=["employee", "personnel_name", {"SUM": "hours", "as": "hours"}],
 		group_by="employee, personnel_name",
 	)
@@ -205,7 +251,7 @@ def get_budget_usage(task):
 def update_budget_usage(task, employee):
 	"""Store the employee's committed hours and overrun on their task budget row.
 
-	Submitting requires a budget row; the migration adds zero-budget rows for existing
+	Saving requires a budget row; the migration adds zero-budget rows for existing
 	allocations that have none.
 	"""
 	usage = get_budget_usage(task).get(employee) or frappe._dict(hours=0)
@@ -252,7 +298,7 @@ def get_available_hours(employee, month_start):
 
 
 def get_capacity(employee, month_start, exclude=None):
-	"""Available hours and submitted hours across all tasks, leaving out one record."""
+	"""Available hours and allocated hours across all tasks, leaving out one record."""
 	filters = {"employee": employee, "month_start": month_start}
 	if exclude:
 		filters["name"] = ("!=", exclude)
@@ -287,8 +333,8 @@ def get_capacity_issue(employee, month_start):
 
 
 def get_same_task_allocations(task, employee, month_start, exclude=None):
-	"""Other submitted allocations for the same task, employee, and month."""
-	filters = {"task": task, "employee": employee, "month_start": month_start, "docstatus": 1}
+	"""Other allocations for the same task, employee, and month."""
+	filters = {"task": task, "employee": employee, "month_start": month_start}
 	if exclude:
 		filters["name"] = ("!=", exclude)
 	return frappe.get_all(
@@ -313,7 +359,7 @@ def get_months(start, end):
 
 
 def get_distribution(task, employee, include_past=False):
-	"""Spread the unallocated budget over task months with no submitted allocation, from this month unless asked."""
+	"""Spread the unallocated budget over task months with no allocation, from this month unless asked."""
 	remaining = get_unallocated_hours(task, employee)
 	this_month = get_first_day(today())
 	task_months = get_months(*frappe.db.get_value("Task", task, ["exp_start_date", "exp_end_date"]))
@@ -330,12 +376,6 @@ def get_distribution(task, employee, include_past=False):
 	return {
 		"remaining": remaining,
 		"evenly": evenly,
-		"drafts": frappe.get_all(
-			"Monthly Time Allocation",
-			filters={"task": task, "employee": employee, "docstatus": 0},
-			fields=["name", "month", "year", "hours"],
-			order_by="month_start",
-		),
 		"months": [
 			{
 				**get_month_fields(month),
@@ -349,17 +389,14 @@ def get_distribution(task, employee, include_past=False):
 
 
 def get_unallocated_hours(task, employee):
-	"""The person's task budget less their submitted allocations; refuses when none is left.
-
-	Drafts are not counted, as on the Time Budget table; submitting checks them against the budget.
-	"""
+	"""The person's task budget less their allocations; refuses when none is left."""
 	budget = get_budget(task, employee)
 	if not budget:
 		frappe.throw(_("No Time Budget for {0} on this task.").format(employee))
 	remaining = budget.hours - sum(get_allocated_hours_by_month(task, employee).values())
 	if remaining <= HOURS_TOLERANCE:
 		frappe.throw(
-			_("Nothing left to distribute: submitted allocations already use the {0}h budget.").format(
+			_("Nothing left to distribute: allocations already use the {0}h budget.").format(
 				f"{budget.hours:g}"
 			)
 		)
@@ -367,10 +404,10 @@ def get_unallocated_hours(task, employee):
 
 
 def get_allocated_hours_by_month(task, employee):
-	"""Submitted allocation hours per month start."""
+	"""Allocation hours per month start."""
 	rows = frappe.get_all(
 		"Monthly Time Allocation",
-		filters={"task": task, "employee": employee, "docstatus": 1},
+		filters={"task": task, "employee": employee},
 		fields=["month_start", {"SUM": "hours", "as": "hours"}],
 		group_by="month_start",
 	)
@@ -384,8 +421,8 @@ def spread_hours(total, weights):
 	return [*shares, max(round(total - sum(shares), 2), 0)]
 
 
-def create_distribution(task, employee, rows, submit=False):
-	"""Create one allocation per month with hours, submitted or left as drafts, and return their names."""
+def create_distribution(task, employee, rows):
+	"""Add each row's hours to its month's allocation and return the allocation names."""
 	rows = [row for row in rows if flt(row.get("hours")) > 0]
 	remaining = get_unallocated_hours(task, employee)
 	total = sum(flt(row["hours"]) for row in rows)
@@ -394,31 +431,93 @@ def create_distribution(task, employee, rows, submit=False):
 			_("These months add up to {0}h, but only {1}h of the budget is left to allocate.").format(
 				f"{total:g}", f"{remaining:g}"
 			)
+			+ get_unused_months_html(task, employee)
 		)
 	names = []
 	for row in rows:
-		doc = frappe.get_doc(
-			{
-				"doctype": "Monthly Time Allocation",
-				"task": task,
-				"employee": employee,
-				"month": row["month"],
-				"year": str(row["year"]),
-				"hours": flt(row["hours"]),
-			}
-		)
-		doc.insert()
-		if submit:
-			doc.submit()
+		doc = get_month_allocation(task, employee, get_month_start(row["month"], row["year"]))
+		doc.hours = flt(doc.hours) + flt(row["hours"])
+		doc.save()
 		names.append(doc.name)
 	return names
 
 
+def get_unused_months(task, employee, exclude=None):
+	"""Past months whose allocation is more than the hours submitted on timesheets."""
+	rows = frappe.db.sql(
+		"""
+		SELECT a.name, a.month, a.year, a.hours, IFNULL(SUM(tl.hours), 0) AS used
+		FROM `tabMonthly Time Allocation` a
+		LEFT JOIN `tabTimesheet` ts ON ts.employee = a.employee AND ts.docstatus = 1
+		LEFT JOIN `tabTimesheet Detail` tl ON tl.parent = ts.name AND tl.task = a.task
+			AND tl.from_time >= a.month_start AND tl.from_time < a.month_start + INTERVAL 1 MONTH
+		WHERE a.task = %s AND a.employee = %s AND a.month_start < %s AND a.name != %s
+		GROUP BY a.name, a.month, a.year, a.hours, a.month_start
+		HAVING a.hours - used > %s
+		ORDER BY a.month_start
+		""",
+		(task, employee, get_first_day(today()), exclude or "", HOURS_TOLERANCE),
+		as_dict=True,
+	)
+	return [frappe._dict(row, unused=flt(row.hours - row.used, 2)) for row in rows]
+
+
+def get_unused_months_html(task, employee, exclude=None, limit=None):
+	"""Unused past months with a Free link each, for budget messages; empty when there are none.
+
+	Messages keep links but not buttons, so free_unused_hours.js handles the link's fragment.
+	A limit (the hours the refused month could take) lets it fill in the hours that now fit.
+	"""
+	months = get_unused_months(task, employee, exclude)
+	if not months:
+		return ""
+	items = "".join(
+		'<li>{} <a href="#{}={}{}">{}</a></li>'.format(
+			_("{0}: {1}h allocated, {2}h logged.").format(
+				f"{row.month} {row.year}", f"{flt(row.hours):g}", f"{flt(row.used):g}"
+			),
+			FREE_UNUSED_HOURS_LINK,
+			quote(row.name),
+			"" if limit is None else f"&limit={limit:g}",
+			_("Free {0}h").format(f"{row.unused:g}"),
+		)
+		for row in months
+	)
+	return f"<p>{_('Free unused hours:')}</p><ul>{items}</ul>"
+
+
+def get_month_allocation(task, employee, month_start):
+	"""The month's allocation, or a new unsaved one when there is none yet."""
+	same = get_same_task_allocations(task, employee, month_start)
+	if same:
+		return frappe.get_doc("Monthly Time Allocation", same[0].name)
+	return frappe.get_doc(
+		{
+			"doctype": "Monthly Time Allocation",
+			"task": task,
+			"employee": employee,
+			**get_month_fields(month_start),
+		}
+	)
+
+
+def set_allocation(task, employee, month_start, hours, deliverables=None):
+	"""Save one month's hours and Deliverables and return its name; clearing both deletes the month."""
+	doc = get_month_allocation(task, employee, getdate(month_start))
+	if not flt(hours) and not (deliverables or "").strip():
+		if not doc.is_new():
+			doc.delete()
+		return None
+	doc.update({"hours": flt(hours), "deliverables": deliverables})
+	doc.save()
+	return doc.name
+
+
 def get_allocation_grid(task):
-	"""Submitted allocation and timesheet hours per employee and month for the Task form grid."""
+	"""Allocation and timesheet hours per employee and month for the Task form grid."""
 	allocations = frappe.get_all(
 		"Monthly Time Allocation",
-		filters={"task": task, "docstatus": 1},
+		filters={"task": task},
 		fields=[
 			"employee",
 			"personnel_name as employee_name",

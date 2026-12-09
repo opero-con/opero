@@ -1,4 +1,4 @@
-"""Monthly Time Allocation submission, derived totals, capacity, and the Task grid."""
+"""Monthly Time Allocation editing, month lock, derived totals, capacity, and the Task grid."""
 
 from datetime import date
 from unittest.mock import patch
@@ -40,8 +40,8 @@ class TestTaskBudget(FrappeTestCase):
 			hours=hours,
 		)
 
-	def _submit(self, hours, month="Feb"):
-		doc = frappe.get_doc(
+	def _allocate(self, hours, month="Feb"):
+		return frappe.get_doc(
 			dict(
 				doctype="Monthly Time Allocation",
 				task=self.task,
@@ -51,8 +51,6 @@ class TestTaskBudget(FrappeTestCase):
 				hours=hours,
 			)
 		).insert()
-		doc.submit()
-		return doc
 
 	def _save_task(self, edit):
 		task = frappe.get_doc("Task", self.task)
@@ -67,79 +65,70 @@ class TestTaskBudget(FrappeTestCase):
 
 	def test_allocation_within_budget_has_no_overrun(self):
 		self._budget(20)
-		self._submit(12)
+		self._allocate(12)
 		self.assertEqual(self._row(), (20, 12, 0))
 
 	def test_allocation_past_the_budget_is_refused(self):
 		self._budget(20)
-		self._submit(12)
-		with self.assertRaisesRegex(frappe.ValidationError, "so 8h is left"):
-			self._submit(10, month="Mar")
+		self._allocate(12)
+		with self.assertRaisesRegex(
+			frappe.ValidationError, "Mar 2026 can take at most 8h of .*20h budget; other months hold 12h"
+		):
+			self._allocate(10, month="Mar")
 		self.assertEqual(self._row(), (20, 12, 0))
 
-	def test_allocation_up_to_the_budget_submits(self):
+	def test_allocation_up_to_the_budget_saves(self):
 		self._budget(20)
-		self._submit(12)
-		self._submit(8, month="Mar")
+		self._allocate(12)
+		self._allocate(8, month="Mar")
 		self.assertEqual(self._row(), (20, 20, 0))
 
 	def _lower_budget(self, hours):
 		frappe.db.set_value("Task Time Budget", {"parent": self.task}, "hours", hours)
 		monthly_time_allocation.update_budget_usage(self.task, self.employee)
 
-	def _amend(self, allocation, hours):
+	def _edit(self, allocation, hours):
 		allocation.reload()
-		allocation.cancel()
-		amended = frappe.copy_doc(allocation)
-		amended.update({"amended_from": allocation.name, "hours": hours, "docstatus": 0})
-		amended.insert()
-		amended.submit()
-		return amended
+		allocation.hours = hours
+		allocation.save()
 
-	def test_amendment_can_reduce_an_existing_overrun(self):
+	def test_editing_can_reduce_an_existing_overrun(self):
 		self._budget(20)
-		allocation = self._submit(12)
+		allocation = self._allocate(12)
 		self._lower_budget(10)
-		self._amend(allocation, 11)
+		self._edit(allocation, 11)
 		self.assertEqual(self._row(), (10, 11, 1))
 
-	def test_amendment_cannot_grow_an_existing_overrun(self):
+	def test_editing_cannot_grow_an_existing_overrun(self):
 		self._budget(20)
-		allocation = self._submit(12)
+		allocation = self._allocate(12)
 		self._lower_budget(10)
-		with self.assertRaisesRegex(frappe.ValidationError, "so 10h is left"):
-			self._amend(allocation, 13)
+		with self.assertRaisesRegex(
+			frappe.ValidationError,
+			"Feb 2026 can take at most 10h of .*10h budget\\.</p><p>Raise the budget to allocate more",
+		):
+			self._edit(allocation, 13)
 
-	def test_submit_without_budget_row_is_refused(self):
-		draft = frappe.get_doc(
-			dict(
-				doctype="Monthly Time Allocation",
-				task=self.task,
-				employee=self.employee,
-				month="Feb",
-				year="2026",
-				hours=8,
-			)
-		).insert()
+	def test_allocation_without_budget_row_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
-			draft.submit()
+			self._allocate(8)
 		self.assertIsNone(self._row())
 
 	def test_zero_budget_row_refuses_allocations(self):
 		self._budget(0)
 		with self.assertRaises(frappe.ValidationError):
-			self._submit(8)
+			self._allocate(8)
 
-	def test_cancelling_clears_the_overrun(self):
+	def test_deleting_clears_the_overrun(self):
 		self._budget(20)
-		allocation = self._submit(12)
+		allocation = self._allocate(12)
 		self._lower_budget(10)
-		allocation.cancel()
+		allocation.delete()
 		self.assertEqual(self._row(), (10, 0, 0))
 
 	def test_task_budget_edits_recalculate_the_overrun(self):
 		self._budget(20)
-		self._submit(12)
+		self._allocate(12)
 
 		def set_budget(hours):
 			return lambda task: setattr(task.custom_budget[0], "hours", hours)
@@ -152,7 +141,7 @@ class TestTaskBudget(FrappeTestCase):
 
 	def test_rows_of_people_with_allocations_cannot_be_removed(self):
 		self._budget(20)
-		self._submit(12)
+		self._allocate(12)
 		with self.assertRaises(frappe.ValidationError):
 			self._save_task(lambda task: task.set("custom_budget", []))
 
@@ -212,26 +201,16 @@ class TestTaskBudget(FrappeTestCase):
 				self.task, self.employee, include_past=include_past
 			)
 
-	def test_distribution_fills_only_months_with_nothing_submitted(self):
+	def test_distribution_fills_only_months_with_nothing_allocated(self):
 		self._date_task()
 		self._budget(20)
-		self._submit(2, month="Jan")
-		frappe.get_doc(
-			dict(
-				doctype="Monthly Time Allocation",
-				task=self.task,
-				employee=self.employee,
-				month="Mar",
-				year="2026",
-				hours=3,
-			)
-		).insert()
+		self._allocate(2, month="Jan")
+		self._allocate(3, month="Mar")
 		plan = self._distribution()
-		self.assertEqual((plan["remaining"], plan["evenly"]), (18, True))
-		self.assertEqual([(draft.month, draft.hours) for draft in plan["drafts"]], [("Mar", 3.0)])
+		self.assertEqual((plan["remaining"], plan["evenly"]), (15, True))
 		self.assertEqual(
 			[(row["month"], row["allocated"], row["hours"]) for row in plan["months"]],
-			[("Jan", 2.0, 0), ("Feb", 0, 9.0), ("Mar", 0, 9.0)],
+			[("Jan", 2.0, 0), ("Feb", 0, 15.0), ("Mar", 3.0, 0)],
 		)
 
 	def test_distribution_skips_past_months(self):
@@ -245,7 +224,7 @@ class TestTaskBudget(FrappeTestCase):
 	def test_distribution_can_include_past_months(self):
 		self._date_task()
 		self._budget(12)
-		self._submit(3, month="Feb")
+		self._allocate(3, month="Feb")
 		plan = self._distribution(today="2026-03-05", include_past=True)
 		self.assertEqual(
 			[(row["month"], row["allocated"], row["hours"]) for row in plan["months"]],
@@ -256,7 +235,7 @@ class TestTaskBudget(FrappeTestCase):
 		self._date_task()
 		self._budget(20)
 		for month in ("Jan", "Feb", "Mar"):
-			self._submit(2, month=month)
+			self._allocate(2, month=month)
 		plan = self._distribution()
 		self.assertEqual(plan["remaining"], 14)
 		self.assertEqual([row["hours"] for row in plan["months"]], [0, 0, 0])
@@ -283,11 +262,11 @@ class TestTaskBudget(FrappeTestCase):
 	def test_distribution_refuses_when_nothing_is_left(self):
 		self._date_task()
 		self._budget(5)
-		self._submit(5)
+		self._allocate(5)
 		with self.assertRaises(frappe.ValidationError):
 			self._distribution()
 
-	def test_create_distribution_makes_drafts_for_months_with_hours(self):
+	def test_create_distribution_allocates_months_with_hours(self):
 		self._budget(20)
 		names = monthly_time_allocation.create_distribution(
 			self.task,
@@ -295,22 +274,20 @@ class TestTaskBudget(FrappeTestCase):
 			[{"month": "Jan", "year": "2026", "hours": 4}, {"month": "Feb", "year": 2026, "hours": 0}],
 		)
 		self.assertEqual(len(names), 1)
-		self.assertEqual(
-			frappe.db.get_value("Monthly Time Allocation", names[0], ["docstatus", "hours"]), (0, 4)
-		)
+		self.assertEqual(frappe.db.get_value("Monthly Time Allocation", names[0], "hours"), 4)
 
-	def test_create_distribution_can_submit_the_allocations(self):
+	def test_create_distribution_adds_to_a_month_already_allocated(self):
 		self._budget(20)
+		allocation = self._allocate(3, month="Mar")
 		names = monthly_time_allocation.create_distribution(
-			self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 6}], submit=True
+			self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 6}]
 		)
-		self.assertEqual(
-			frappe.db.get_value("Monthly Time Allocation", names[0], ["docstatus", "hours"]), (1, 6)
-		)
+		self.assertEqual(names, [allocation.name])
+		self.assertEqual(frappe.db.get_value("Monthly Time Allocation", allocation.name, "hours"), 9)
 
 	def test_create_distribution_refuses_more_than_is_left(self):
 		self._budget(10)
-		self._submit(4)
+		self._allocate(4)
 		with self.assertRaisesRegex(frappe.ValidationError, "add up to 7h, but only 6h"):
 			monthly_time_allocation.create_distribution(
 				self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 7}]
@@ -327,12 +304,14 @@ class TestTaskBudget(FrappeTestCase):
 
 	def test_patch_merges_duplicates_and_records_overruns(self):
 		self._budget(1)
-		allocation = self._submit(1)
+		allocation = self._allocate(1)
 		frappe.db.delete("Task Time Budget", {"parent": self.task})
 		self._budget(3)
 		self._budget(4)
 		other = self._record("Employee", first_name="Budget other", employee_name="Budget other")
-		frappe.db.set_value("Monthly Time Allocation", allocation.name, {"employee": other, "hours": 9})
+		frappe.db.set_value(
+			"Monthly Time Allocation", allocation.name, {"employee": other, "hours": 9, "docstatus": 1}
+		)
 		with patch.object(budget_patch, "show_hours_budget"):
 			budget_patch.execute()
 		self.assertEqual(self._row(), (7, 0, 0))
@@ -377,9 +356,9 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 			hours=1000,
 		)
 
-	def _allocate(self, day, hours, submit=True, task=None):
+	def _allocate(self, day, hours, task=None):
 		month = monthly_time_allocation.get_month_fields(day)
-		doc = frappe.get_doc(
+		return frappe.get_doc(
 			dict(
 				doctype="Monthly Time Allocation",
 				task=task or self.task,
@@ -389,9 +368,6 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 				hours=hours,
 			)
 		).insert()
-		if submit:
-			doc.submit()
-		return doc
 
 	def _submit_timesheet(self, day, hours):
 		sheet = self._record("Timesheet", employee=self.employee, parent_project=self.project, docstatus=1)
@@ -437,39 +413,104 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			doc.insert()
 
-	def test_only_submitted_allocations_count(self):
-		draft = self._allocate("2026-01-01", 10, submit=False)
-		self.assertEqual(self._totals(), (0, 0))
-		draft.submit()
+	def test_totals_follow_saves_edits_and_deletes(self):
+		first = self._allocate("2026-01-01", 10)
+		self.assertEqual(self._totals(), (10, 10))
 		self._allocate("2026-02-01", 5.5)
-		self.assertEqual(self._totals(), (15.5, 15.5))
-		draft.cancel()
+		first.hours = 4
+		first.save()
+		self.assertEqual(self._totals(), (9.5, 9.5))
+		first.delete()
 		self.assertEqual(self._totals(), (5.5, 5.5))
 
-	def test_same_month_allows_several_submitted_allocations(self):
-		first = self._allocate("2026-02-01", 2)
-		second = self._allocate("2026-02-20", 7)
+	def test_one_allocation_per_person_task_and_month(self):
+		self._allocate("2026-02-01", 2)
+		with self.assertRaisesRegex(frappe.ValidationError, "Edit that one instead"):
+			self._allocate("2026-02-20", 7)
+		self._allocate("2026-03-01", 7)
 		self.assertEqual(self._totals(), (9, 9))
-		self.assertEqual(
-			monthly_time_allocation.get_same_task_allocations(
-				self.task, self.employee, date(2026, 2, 1), exclude=second.name
-			),
-			[{"name": first.name, "hours": 2}],
-		)
 
-	def test_cancel_cannot_leave_submitted_timesheets_uncovered(self):
-		first = self._allocate("2026-01-01", 10)
+	def test_month_cannot_go_below_submitted_timesheets(self):
+		allocation = self._allocate("2026-01-01", 10)
 		self._submit_timesheet("2026-01-12", 6)
-		with self.assertRaises(frappe.ValidationError):
-			first.cancel()
-		self._allocate("2026-01-05", 6)
-		first.reload()
-		first.cancel()
+		allocation.hours = 5
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot go below 6h"):
+			allocation.save()
+		allocation.reload()
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot go below 6h"):
+			allocation.delete()
+		allocation.hours = 6
+		allocation.save()
 
-	def test_grid_sums_submitted_allocations_and_used_hours(self):
-		self._allocate("2026-05-01", 4)
-		self._allocate("2026-05-09", 1.5)
-		self._allocate("2026-05-12", 100, submit=False)
+	def test_month_locks_after_its_timesheet_cutoff_except_for_the_manager(self):
+		allocation = self._allocate("2026-01-01", 10)
+
+		def check(day, role):
+			with (
+				patch.object(monthly_time_allocation, "today", return_value=day),
+				patch.object(frappe, "get_roles", return_value=[role]),
+			):
+				allocation.validate_month_open()
+
+		check("2026-02-03", "Projects Manager")
+		with self.assertRaisesRegex(frappe.ValidationError, "closed on 03 Feb 2026"):
+			check("2026-02-04", "Projects Manager")
+		check("2026-02-04", "Time Allocation Manager")
+
+	def test_unused_past_months_are_listed_and_freed_even_when_locked(self):
+		october = self._allocate("2026-10-01", 17)
+		self._allocate("2026-12-01", 40)
+		self._submit_timesheet("2026-10-14", 14)
+		with patch.object(monthly_time_allocation, "today", return_value="2026-12-09"):
+			unused = monthly_time_allocation.get_unused_months(self.task, self.employee)
+			self.assertEqual([(row.name, row.used, row.unused) for row in unused], [(october.name, 14, 3)])
+			with patch.object(monthly_time_allocation, "MONTH_LOCK_BYPASS_ROLE", "No such role"):
+				october.reload()
+				october.free_unused_hours()
+		self.assertEqual(frappe.db.get_value("Monthly Time Allocation", october.name, "hours"), 14)
+		self.assertEqual(self._totals(), (54, 54))
+
+	def test_the_current_month_cannot_be_freed(self):
+		december = self._allocate("2026-12-01", 5)
+		with patch.object(monthly_time_allocation, "today", return_value="2026-12-09"):
+			with self.assertRaisesRegex(frappe.ValidationError, "Only past months"):
+				december.free_unused_hours()
+
+	def test_over_budget_message_offers_to_free_unused_months(self):
+		frappe.db.set_value("Task Time Budget", {"parent": self.task}, "hours", 20)
+		october = self._allocate("2026-10-01", 17)
+		with (
+			patch.object(monthly_time_allocation, "today", return_value="2026-12-09"),
+			self.assertRaises(frappe.ValidationError),
+		):
+			self._allocate("2026-12-01", 5)
+		message = frappe.get_message_log()[-1]["message"]
+		self.assertIn(
+			"Dec 2026 can take at most 3h of Allocation test's 20h budget; other months hold 17h.", message
+		)
+		self.assertIn("Free unused hours:", message)
+		self.assertIn("Oct 2026: 17h allocated, 0h logged.", message)
+		self.assertIn(f'<a href="#opero-free-unused-hours={october.name}&amp;limit=3"', message)
+		self.assertIn(">Free 17h</a>", message)
+
+	def test_set_allocation_edits_the_month_in_place_and_clearing_deletes_it(self):
+		name = monthly_time_allocation.set_allocation(self.task, self.employee, "2026-02-01", 4, "Plan")
+		self.assertEqual(
+			monthly_time_allocation.set_allocation(self.task, self.employee, "2026-02-01", 6, "Plan\nReport"),
+			name,
+		)
+		self.assertEqual(
+			frappe.db.get_value("Monthly Time Allocation", name, ["hours", "deliverables"]),
+			(6, "Plan\nReport"),
+		)
+		self.assertIsNone(
+			monthly_time_allocation.set_allocation(self.task, self.employee, "2026-02-01", 0, " ")
+		)
+		self.assertFalse(frappe.db.exists("Monthly Time Allocation", name))
+		self.assertEqual(self._totals(), (0, 0))
+
+	def test_grid_shows_allocations_and_used_hours(self):
+		self._allocate("2026-05-01", 5.5)
 		self._submit_timesheet("2026-01-20", 3)
 		grid = monthly_time_allocation.get_allocation_grid(self.task)
 		self.assertEqual(grid["months"], ["2026-01-01", "2026-02-01", "2026-03-01", "2026-05-01"])
@@ -513,17 +554,14 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 		other_task = self._record("Task", subject="Allocation test two", project=self.project)
 		self._budget(other_task)
 		self._allocate("2026-02-01", 6, task=other_task)
-		self._allocate("2026-02-01", 50, submit=False, task=other_task)
 		capacity = monthly_time_allocation.get_capacity(self.employee, date(2026, 2, 1), exclude=mine.name)
 		self.assertEqual(capacity["allocated"], 6)
 
-	def test_over_capacity_warns_on_submit_but_submits(self):
+	def test_over_capacity_warns_but_saves(self):
 		frappe.clear_messages()
 		with patch.object(monthly_time_allocation, "get_available_hours", return_value=20):
-			doc = self._allocate("2026-02-01", 25, submit=False)
-			self.assertEqual(frappe.get_message_log(), [])
-			doc.submit()
-		self.assertEqual(doc.docstatus, 1)
+			doc = self._allocate("2026-02-01", 25)
+		self.assertTrue(frappe.db.exists("Monthly Time Allocation", doc.name))
 		self.assertIn("5h over", " ".join(message["message"] for message in frappe.get_message_log()))
 
 	def test_capacity_issue_reports_missing_standard_hours(self):

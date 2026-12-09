@@ -135,21 +135,23 @@ opero.task_allocation.distribute = function (frm, row) {
 		const reload = (include_past) =>
 			load(include_past).then((next) => {
 				months = next.months;
-				opero.task_allocation.show_distribution_note(dialog, next, args);
+				opero.task_allocation.show_distribution_note(dialog, next);
 				dialog.fields_dict.months.df.data = months;
 				dialog.fields_dict.months.grid.refresh();
 			});
-		const can_submit = frappe.model.can_submit("Monthly Time Allocation");
-		const create = (values, submit) =>
+		const create = (values) =>
 			frappe
 				.xcall("opero.api.monthly_time_allocation.create_distribution", {
 					...args,
 					rows: values.months || [],
-					submit: submit ? 1 : 0,
 				})
 				.then((names) => {
 					dialog.hide();
-					opero.task_allocation.report_distribution(frm, args, names, submit);
+					frm.reload_doc();
+					frappe.show_alert({
+						message: __("{0} months allocated.", [names.length]),
+						indicator: "green",
+					});
 				});
 		const dialog = new frappe.ui.Dialog({
 			title: __("Distribute {0}h", [plan.remaining]),
@@ -195,20 +197,11 @@ opero.task_allocation.distribute = function (frm, row) {
 					],
 				},
 			],
-			primary_action_label: can_submit ? __("Allocate") : __("Save as drafts"),
-			primary_action: (values) => create(values, can_submit),
-			secondary_action_label: can_submit ? __("Save as drafts") : null,
-			secondary_action: can_submit ? () => create(dialog.get_values(), false) : null,
+			primary_action_label: __("Allocate"),
+			primary_action: create,
 		});
-		opero.task_allocation.show_distribution_note(dialog, plan, args);
+		opero.task_allocation.show_distribution_note(dialog, plan);
 		opero.task_allocation.add_past_months_switch(dialog, reload);
-		$(
-			`<span class="text-muted small">${
-				can_submit
-					? __("Allocate submits now; drafts wait for review.")
-					: __("Saved as drafts for review.")
-			}</span>`
-		).appendTo(dialog.custom_actions.removeClass("hide"));
 		dialog.show();
 	});
 };
@@ -236,53 +229,13 @@ opero.task_allocation.distribution_note = function (plan) {
 					"The hours left are split by working days across the months with nothing allocated yet."
 			  )
 		: __("Every month listed already has hours. Type any extra hours in Add.");
-	const drafts = plan.drafts.length
-		? __(
-				"Drafts are not counted here. Submit or delete them first, or they may be refused as over the budget when submitted."
-		  )
-		: "";
-	return [drafts, spread].filter(Boolean).join(" ");
+	return spread;
 };
 
-// The drafts warning keeps a title only, so Espresso puts its Open the drafts button inline beside it.
-opero.task_allocation.show_distribution_note = function (dialog, plan, args) {
+opero.task_allocation.show_distribution_note = function (dialog, plan) {
 	const $wrapper = dialog.fields_dict.note.$wrapper;
 	$wrapper.html(
 		`<p class="text-muted small">${opero.task_allocation.distribution_note(plan)}</p>`
-	);
-	if (!plan.drafts.length) return;
-	const hours = plan.drafts.reduce((sum, draft) => sum + draft.hours, 0);
-	const months = plan.drafts.map((draft) => `${draft.month} ${draft.year} ${draft.hours}h`);
-	frappe.ui
-		.alert({
-			theme: "yellow",
-			title: __("{0}h is already in draft allocations: {1}", [hours, months.join(", ")]),
-			primary_action: {
-				label: __("Open the drafts"),
-				onclick: () => {
-					dialog.hide();
-					frappe.set_route("List", "Monthly Time Allocation", { ...args, docstatus: 0 });
-				},
-			},
-		})
-		.prependTo($wrapper);
-};
-
-opero.task_allocation.report_distribution = function (frm, args, names, submitted) {
-	frm.reload_doc();
-	if (submitted) {
-		frappe.show_alert({
-			message: __("{0} allocations submitted.", [names.length]),
-			indicator: "green",
-		});
-		return;
-	}
-	const query = frappe.utils.make_query_string({ ...args, docstatus: 0 });
-	frappe.msgprint(
-		__("{0} draft allocations saved. {1}", [
-			names.length,
-			`<a href="/desk/task-allocation${query}">${__("Review and submit")}</a>`,
-		])
 	);
 };
 

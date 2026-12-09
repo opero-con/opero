@@ -28,7 +28,8 @@ Consultant Task is a work order for consultants paid days × rate on completion.
 - The Task's people × months grid is the only place hours are planned. Typing in a cell creates or updates that month's allocation; Deliverables are edited from the cell. Values are typed and shown in the Project's Budget Unit and stored in hours. Names say "Time", not "Hours", because every budget and allocation can be viewed in hours or days.
 - Monthly Time Allocation is not submittable. There is one record per task, person and month, edited in place; version history records each change. Moving hours between months is editing two cells, so ADR-0018's Move hours action is not built.
 - Every save is checked on the server: months within the task budget, task budgets within the project budget, and no month below the hours already submitted on timesheets. The budget checks refuse only an increase, as in ADR-0018; the timesheet floor is the one check that refuses a decrease.
-- A month is locked once the timesheet submission cutoff for it has passed.
+- A month is locked once the timesheet submission cutoff for it has passed. The Time Allocation Manager role can still change a locked month. That role is the accountant's; it may later be renamed or widened into a role for the accountant's other duties, held by whoever takes on that job.
+- When an increase is refused, the message lists past months whose allocation exceeds the hours submitted on timesheets, with Free to lower each to those hours. Freeing ignores the month lock, because it only gives back hours nobody logged and never goes below the timesheet floor.
 - Budget Revision remains the approved way to raise a budget (ADR-0018). Monthly planning needs no approval.
 - A timesheet project is eligible when the person has a positive Monthly Time Allocation on it in any month.
 - The Director has a capacity view: people × months across all projects, showing available, allocated and logged hours. Each Project shows plan against actual, people × months.
@@ -37,7 +38,7 @@ Consultant Task is a work order for consultants paid days × rate on completion.
 
 ## Consequences
 
-- The migration merges records for the same task, person and month into one, joining their Deliverables; drops cancelled records and drafts whose month already has a submitted allocation; and converts submitted records to the new record. Other drafts are not converted: they are listed for each project's PM to review, and the PM enters the hours they still want in the grid before the drafts are removed.
+- The migration merges records for the same task, person and month into one, joining their Deliverables; drops cancelled records and drafts whose month already has a submitted allocation; and converts submitted records to the new record. Other drafts are not converted: each becomes a ToDo for the project's PM, carrying its person, month, hours and Deliverables, and the draft is removed; the PM enters the hours they still want in the grid. A merged record keeps a comment naming the records folded into it.
 - Saved query reports that read these tables are updated in the same change. The Zoho Books sync reads only timesheets, projects, tasks and employees, so the renames do not affect it.
 - Capacity is only as good as the Holiday Lists: months without a covering list show capacity as unknown.
 - Phases ship separately: (1) renames, removals, and the Consultant Task Order Task link; (2) Monthly Time Allocation edited in place from the grid; (3) Project Time Budget and Budget Revision (ADR-0018 phases 2 and 3); (4) the capacity and plan-against-actual views.

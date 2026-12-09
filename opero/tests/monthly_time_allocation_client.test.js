@@ -199,22 +199,6 @@ test("clearing the employee hides the table and invalidates pending requests", a
 	assert.equal(form.frm.allocation_capacity, null);
 });
 
-test("the preview disappears after submission or cancellation without fetching totals", async () => {
-	for (const docstatus of [1, 2]) {
-		const form = loadForm(capacity);
-		await form.events.employee(form.frm);
-		assert.equal(form.visible(), true);
-		form.frm.doc.docstatus = docstatus;
-		form.events.refresh(form.frm);
-		assert.equal(form.visible(), false);
-		assert.equal(form.html(), "");
-		assert.equal(form.calls(), 1);
-		form.events.hours(form.frm);
-		assert.equal(form.visible(), false);
-		assert.equal(form.calls(), 1);
-	}
-});
-
 test("a pending response cannot restore the preview after submission", async () => {
 	const form = loadForm();
 	const pending = form.events.employee(form.frm);

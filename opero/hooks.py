@@ -49,6 +49,7 @@ app_include_js = [
 	f"/assets/opero/js/mailing_shared.js?v={_opero_asset_v}",
 	f"/assets/opero/js/custom/resource_planner_reports.js?v={_opero_asset_v}",
 	f"/assets/opero/js/custom/entity_scope.js?v={_opero_asset_v}",
+	f"/assets/opero/js/custom/free_unused_hours.js?v={_opero_asset_v}",
 	f"/assets/opero/js/opero_site_publish_status.js?v={_opero_asset_v}",
 ]
 

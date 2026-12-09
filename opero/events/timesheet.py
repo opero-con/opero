@@ -32,7 +32,7 @@ def validate_timesheet(doc, _method=None):
 
 
 def get_budgeted_projects(employee):
-	"""Projects with a positive submitted Monthly Time Allocation in any month."""
+	"""Projects with a positive Monthly Time Allocation in any month."""
 	if not employee:
 		return []
 	return [
@@ -42,8 +42,7 @@ def get_budgeted_projects(employee):
 			SELECT DISTINCT task.project
 			FROM `tabMonthly Time Allocation` allocation
 			JOIN `tabTask` task ON task.name = allocation.task
-			WHERE allocation.employee = %s AND allocation.docstatus = 1
-			  AND allocation.hours > 0 AND COALESCE(task.project, '') != ''
+			WHERE allocation.employee = %s AND allocation.hours > 0 AND COALESCE(task.project, '') != ''
 			""",
 			(employee,),
 			as_dict=True,
@@ -56,7 +55,7 @@ def _validate_budgeted_project(doc):
 		frappe.throw("Select a Project.", title="Project required")
 	if doc.employee and doc.parent_project not in get_budgeted_projects(doc.employee):
 		frappe.throw(
-			"Select a project with a submitted Monthly Time Allocation for this personnel.",
+			"Select a project with a Monthly Time Allocation for this personnel.",
 			title="No project allocation",
 		)
 
@@ -253,6 +252,11 @@ def _warn_missing_personnel_rates(doc):
 	)
 
 
+def get_submission_cutoff(month_start):
+	"""Last day timesheets for the month can be submitted; allocations for it lock after it too."""
+	return get_first_day(month_start, d_months=1) + timedelta(days=SUBMISSION_CUTOFF_DAY - 1)
+
+
 def _validate_submission_cutoff(doc):
 	if SUBMISSION_CUTOFF_BYPASS_ROLES & set(frappe.get_roles()):
 		return
@@ -261,7 +265,7 @@ def _validate_submission_cutoff(doc):
 		return
 	today = getdate(nowdate())
 	for month_start in sorted(months):
-		cutoff = get_first_day(month_start, d_months=1) + timedelta(days=SUBMISSION_CUTOFF_DAY - 1)
+		cutoff = get_submission_cutoff(month_start)
 		if today > cutoff:
 			frappe.throw(
 				f"Timesheet entries for <b>{month_start.strftime('%B %Y')}</b> were due by "
@@ -277,7 +281,7 @@ def get_monthly_balances(employee, rows, name=None, lock=False):
 		"""
 		SELECT task, CONCAT(month, ' ', year) AS month, SUM(hours) AS hours
 		FROM `tabMonthly Time Allocation`
-		WHERE docstatus = 1 AND employee = %(employee)s AND task IN %(tasks)s
+		WHERE employee = %(employee)s AND task IN %(tasks)s
 		GROUP BY task, month, year
 		""",
 		{"employee": employee, "tasks": tasks},
