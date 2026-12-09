@@ -42,7 +42,7 @@ Two registries in `opero/entity.py` decide this, and they are the only place the
 list lives — `hooks.py` wires the dispatcher once for every DocType:
 
 * `PROJECT_SCOPED_DOCTYPES` — company comes from the project. Covers Opero's own
-  Budget Line, Cash Advance-Reimbursable Form, Consultant Task, Project Budget,
+  Budget Line, Cash Advance-Reimbursable Form, Consultant Task Order, Project Budget,
   Monthly Time Allocation and Actual Spend, plus the
   standard Task, Timesheet, Travel Request, Expense Claim, Material Request,
   Activity Type and Activity Cost.
@@ -177,7 +177,7 @@ counter:
 |---|---|
 | Budget Line | `<ABBR>-1.1-Personnel` |
 | Cash Advance-Reimbursable Form | `<ABBR>-CA-2632-0001` |
-| Consultant Task | `<ABBR>-CT-2608-0001` |
+| Consultant Task Order | `<ABBR>-CT-2608-0001` |
 | Project Budget | `<ABBR>-PROJ-0002/2026/01` |
 
 Existing documents keep the names they already have; only new ones are prefixed.

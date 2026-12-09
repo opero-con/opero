@@ -76,7 +76,7 @@ doctype_js = {
 	"Activity Cost": "public/js/custom/activity_cost.js",
 	"Actual Spend": "public/js/custom/actual_spend.js",
 	"Cash Advance-Reimbursable Form": "public/js/custom/cash_advance_reimbursable_form.js",
-	"Consultant Task": "public/js/custom/consultant_task.js",
+	"Consultant Task Order": "public/js/custom/consultant_task_order.js",
 	"Enterprise": "public/js/custom/enterprise.js",
 	"Item": "public/js/custom/item.js",
 	"Leave Application": "public/js/custom/leave_application.js",
@@ -281,7 +281,7 @@ doc_events = {
 	"Cash Advance-Reimbursable Form": {
 		"validate": "opero.events.project.copy_project_manager",
 	},
-	"Consultant Task": {
+	"Consultant Task Order": {
 		"validate": "opero.events.project.copy_project_manager",
 	},
 	"Project": {

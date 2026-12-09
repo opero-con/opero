@@ -43,9 +43,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Consultant Task",
+   "label": "Consultant Task Order",
    "link_count": 0,
-   "link_to": "Consultant Task",
+   "link_to": "Consultant Task Order",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -193,7 +193,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-09 12:10:00.000000",
+ "modified": "2026-12-09 12:20:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Opero",

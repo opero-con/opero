@@ -69,7 +69,7 @@ New Tax Rules use `TRL-S-MMYY` for sales and `TRL-P-MMYY` for purchases, based o
 
 The **Opero** workspace groups the app's own DocTypes and nests two children in the Desk sidebar:
 
-- **Approvals** shows each project manager their own queues (Timesheets, Cash Advances, Consultant Tasks and Travel Requests whose PM email is the signed-in user), plus New ToDo, My ToDos, and the ToDo reports.
+- **Approvals** shows each project manager their own queues (Timesheets, Cash Advances, Consultant Task Orders and Travel Requests whose PM email is the signed-in user), plus New ToDo, My ToDos, and the ToDo reports.
 - **Site Content** manages the public website (see `AGENTS.md`).
 
 ---

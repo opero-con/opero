@@ -55,7 +55,7 @@ class TestProjectManager(FrappeTestCase):
 		project_events.copy_project_manager(advance)
 		self.assertEqual((advance.project_manager, advance.pm_email), ("Old PM", self.old_pm.email))
 
-		task = frappe.get_doc(doctype="Consultant Task", project=self.project)
+		task = frappe.get_doc(doctype="Consultant Task Order", project=self.project)
 		project_events.copy_project_manager(task)
 		self.assertEqual(
 			(task.project_manager, task.pm_name, task.pm_email),

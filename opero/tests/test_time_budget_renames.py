@@ -6,6 +6,7 @@ from frappe.tests.utils import FrappeTestCase
 from opero.patches.v0_2.import_fc_site_config import DATA_DIR
 from opero.patches.v0_4 import (
 	point_allocation_reports_at_task_allocation,
+	rename_consultant_task_to_consultant_task_order,
 	rename_task_allocation_to_monthly_time_allocation,
 	rename_task_time_allocation_to_task_time_budget,
 )
@@ -68,3 +69,11 @@ class TestTimeBudgetRenames(FrappeTestCase):
 		point_allocation_reports_at_task_allocation.execute()
 
 		self.assertEqual(frappe.db.get_value("Report", saved["name"], "query"), saved["query"])
+
+	def test_consultant_work_is_consultant_task_order(self):
+		rename_consultant_task_to_consultant_task_order.execute()
+		self.assertFalse(frappe.db.exists("DocType", "Consultant Task"))
+		self.assertEqual(
+			frappe.db.get_value("Workflow", "Consultant Task Approval", "document_type"),
+			"Consultant Task Order",
+		)

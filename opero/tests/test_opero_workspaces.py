@@ -34,7 +34,7 @@ class TestOperoWorkspaces(FrappeTestCase):
 		expected = {
 			"Timesheets": ("Timesheet", "Submitted", "custom_pm_email"),
 			"Cash Advances": ("Cash Advance-Reimbursable Form", "Pending PM's Approval", "pm_email"),
-			"Consultant Tasks": ("Consultant Task", "Open", "pm_email"),
+			"Consultant Task Orders": ("Consultant Task Order", "Open", "pm_email"),
 			"Travel Requests": ("Travel Request", "Pending PM's Approval", "custom_pm_email"),
 		}
 		expected["Leave Applications"] = ("Leave Application", "Open", "leave_approver")
