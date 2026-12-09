@@ -5,6 +5,7 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 
 from opero import zoho_books
@@ -318,6 +319,105 @@ class TestTimesheetBalances(FrappeTestCase):
 			patch.object(frappe, "get_roles", return_value=["Projects Manager"]),
 		):
 			timesheet._validate_cutoff_on_submit(doc)
+
+	def _late_sheet(self, pm_email="pm@example.com"):
+		name = self._sheet(0, [("2026-01-15", 2)])
+		frappe.db.set_value("Timesheet", name, "custom_pm_email", pm_email)
+		return name
+
+	def test_cutoff_message_links_to_asking_the_accountant(self):
+		name = self._late_sheet()
+		frappe.clear_messages()
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(frappe, "get_roles", return_value=["Projects User"]),
+			self.assertRaises(frappe.ValidationError),
+		):
+			timesheet._validate_submission_cutoff(self._draft([2], date="2026-01-15", name=name))
+		message = frappe.get_message_log()[-1]["message"]
+		self.assertIn(f'<a href="#opero-ask-late-submission={name}"', message)
+		self.assertIn(">Ask the accountant to submit it</a>", message)
+
+	def _ask(self, name):
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(timesheet, "get_users_with_role", return_value=["acc@example.com"]),
+		):
+			request = timesheet.request_late_submission(name)
+		comment = frappe.db.get_value(
+			"Comment",
+			{"reference_doctype": "Timesheet", "reference_name": name, "comment_type": "Comment"},
+			["name", "content"],
+			as_dict=True,
+		)
+		self.assertEqual(request["comment"], comment.name)
+		return request["asked"], comment.content
+
+	def test_asking_addresses_the_accountant_and_copies_the_project_manager(self):
+		asked, content = self._ask(self._late_sheet())
+		self.assertEqual(asked, ["acc@example.com", "pm@example.com"])
+		request, cc = content.split("<p><br></p>")
+		self.assertIn('class="mention" data-id="acc@example.com"', request)
+		self.assertIn(
+			"Please submit this timesheet for January 2026, after its cutoff on 03 Feb 2026.", request
+		)
+		self.assertIn("<p>CC ", cc)
+		self.assertIn('class="mention" data-id="pm@example.com"', cc)
+
+	def test_asking_again_returns_the_earlier_comment(self):
+		name = self._late_sheet()
+		self._ask(name)
+		first = frappe.get_all("Comment", {"reference_name": name, "comment_type": "Comment"}, pluck="name")
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(timesheet, "get_users_with_role", return_value=["acc@example.com"]),
+		):
+			again = timesheet.request_late_submission(name)
+		self.assertEqual(again["comment"], first[0])
+		self.assertTrue(again["existing"])
+		self.assertEqual(
+			frappe.get_all("Comment", {"reference_name": name, "comment_type": "Comment"}, pluck="name"),
+			first,
+		)
+
+	def test_asking_without_a_project_manager_has_no_cc(self):
+		asked, content = self._ask(self._late_sheet(pm_email=None))
+		self.assertEqual(asked, ["acc@example.com"])
+		self.assertIn('class="mention" data-id="acc@example.com"', content)
+		self.assertNotIn("CC", content)
+
+	def test_asking_needs_write_permission_on_the_timesheet(self):
+		name = self._late_sheet()
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(
+				Document, "has_permission", lambda doc, permtype="read", *args, **kwargs: permtype != "write"
+			),
+			self.assertRaises(frappe.PermissionError),
+		):
+			timesheet.request_late_submission(name)
+
+	def test_asking_with_no_one_else_to_ask_is_refused(self):
+		name = self._late_sheet(pm_email=None)
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(timesheet, "get_users_with_role", return_value=[frappe.session.user]),
+			self.assertRaisesRegex(frappe.ValidationError, "No one else can submit this timesheet"),
+		):
+			timesheet.request_late_submission(name)
+		self.assertFalse(frappe.db.exists("Comment", {"reference_name": name, "comment_type": "Comment"}))
+
+	def test_asking_needs_a_late_timesheet_and_an_accountant(self):
+		name = self._late_sheet()
+		with patch.object(timesheet, "nowdate", return_value="2026-02-03"):
+			with self.assertRaisesRegex(frappe.ValidationError, "not past its cutoff"):
+				timesheet.request_late_submission(name)
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(timesheet, "get_users_with_role", return_value=[]),
+			self.assertRaisesRegex(frappe.ValidationError, "No one has the Time Allocation Manager role"),
+		):
+			timesheet.request_late_submission(name)
 
 
 class TestTimesheetZoho(FrappeTestCase):

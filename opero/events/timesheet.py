@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import timedelta
 from math import isfinite
+from urllib.parse import quote
 
 import frappe
 from frappe import _
@@ -18,14 +19,17 @@ from frappe.utils import (
 	getdate,
 	nowdate,
 )
+from frappe.utils.user import get_users_with_role
 
 from opero.entity import resolve_company
+from opero.events.comment import get_mention_html
 from opero.events.project import get_rate_factor
 
 SUBMISSION_CUTOFF_DAY = 3
 # The accountant's role: submits timesheets after the cutoff and changes allocations in closed months.
 CUTOFF_BYPASS_ROLE = "Time Allocation Manager"
 SUBMITTED_WORKFLOW_STATE = "Submitted"
+ASK_ACCOUNTANT_LINK = "opero-ask-late-submission"
 
 
 def validate_timesheet(doc, _method=None):
@@ -299,18 +303,71 @@ def get_late_entries(doc):
 def _validate_submission_cutoff(doc):
 	if CUTOFF_BYPASS_ROLE in frappe.get_roles():
 		return
-	months = {get_first_day(row.from_time) for row in (doc.time_logs or []) if row.from_time}
-	if not months:
+	late = get_late_months(doc)
+	if not late:
 		return
+	month_start, cutoff = late[0]
+	ask = _("Ask the accountant to submit it")
+	if doc.get("name") and frappe.db.exists("Timesheet", doc.name):
+		# Messages keep links but not buttons; ask_accountant.js handles the link's fragment.
+		ask = f'<a href="#{ASK_ACCOUNTANT_LINK}={quote(doc.name)}">{ask}</a>'
+	frappe.throw(
+		_("Timesheet entries for {0} were due by {1}.").format(
+			f"<b>{month_start.strftime('%B %Y')}</b>", f"<b>{cutoff.strftime('%d %b %Y')}</b>"
+		)
+		+ f" {ask}.",
+		title=_("Submission cutoff passed"),
+	)
+
+
+def get_late_months(doc):
+	"""Month start and cutoff of each month in the timesheet whose cutoff has passed."""
+	months = sorted({get_first_day(row.from_time) for row in (doc.time_logs or []) if row.from_time})
 	today = getdate(nowdate())
-	for month_start in sorted(months):
-		cutoff = get_submission_cutoff(month_start)
-		if today > cutoff:
-			frappe.throw(
-				f"Timesheet entries for <b>{month_start.strftime('%B %Y')}</b> were due by "
-				f"<b>{cutoff.strftime('%d %b %Y')}</b>. Ask the accountant to submit it.",
-				title="Submission cutoff passed",
-			)
+	cutoffs = [(month, get_submission_cutoff(month)) for month in months]
+	return [(month, cutoff) for month, cutoff in cutoffs if today > cutoff]
+
+
+def request_late_submission(name):
+	"""Ask the accountant in a comment, with the timesheet's project manager in CC, to submit a late timesheet.
+
+	Asking again for the same months returns the earlier comment instead of posting another."""
+	doc = frappe.get_doc("Timesheet", name)
+	doc.check_permission("write")
+	late = get_late_months(doc)
+	if not late:
+		frappe.throw(_("This timesheet is not past its cutoff; submit it yourself."))
+	accountants = get_users_with_role(CUTOFF_BYPASS_ROLE)
+	if not accountants:
+		frappe.throw(_("No one has the {0} role to submit late timesheets.").format(_(CUTOFF_BYPASS_ROLE)))
+	to = [user for user in accountants if user != frappe.session.user]
+	if not to:
+		frappe.throw(_("No one else can submit this timesheet; you can submit it yourself."))
+	pm = doc.get("custom_pm_email")
+	cc = [pm] if pm and pm != frappe.session.user and pm not in to else []
+	months = ", ".join(month.strftime("%B %Y") for month, _cutoff in late)
+	request = _("Please submit this timesheet for {0}, after its cutoff on {1}.").format(
+		months, late[-1][1].strftime("%d %b %Y")
+	)
+	asked = [frappe.utils.get_fullname(user) for user in to + cc]
+	existing = frappe.db.get_value(
+		"Comment",
+		{
+			"reference_doctype": doc.doctype,
+			"reference_name": doc.name,
+			"comment_type": "Comment",
+			"content": ["like", f"%{request}%"],
+		},
+		"name",
+		order_by="creation desc",
+	)
+	if existing:
+		return {"comment": existing, "asked": asked, "existing": True}
+	content = f"<p>{' '.join(get_mention_html(user) for user in to)} {request}</p>"
+	if cc:
+		content += f"<p><br></p><p>{_('CC')} {' '.join(get_mention_html(user) for user in cc)}</p>"
+	comment = doc.add_comment("Comment", f'<div class="ql-editor read-mode">{content}</div>')
+	return {"comment": comment.name, "asked": asked, "existing": False}
 
 
 def get_monthly_balances(employee, rows, name=None, lock=False):
