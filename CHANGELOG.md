@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The Task's Time Budget rows are stored as Task Time Budget, renamed from Task Time Allocation, since they hold each person's budget on the task rather than an allocation
 - Project Time Allocation and Task Time Distribution are removed, with their tables and the property setters, client and server scripts, Project connection and chart setting that pointed at them. Neither was in use: monthly hours have been entered as Task Allocations since ADR-0005
 
 ## 0.3.14 — 2026-12-08

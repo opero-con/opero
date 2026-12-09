@@ -9,7 +9,7 @@ from frappe.tests.utils import FrappeTestCase
 OTHER_PERSON_LINKS = [
 	("Timesheet", "custom_project_manager"),
 	("Project", "custom_project_manager"),
-	("Task Time Allocation", "personnel"),
+	("Task Time Budget", "personnel"),
 ]
 
 
