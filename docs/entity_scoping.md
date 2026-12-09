@@ -43,7 +43,7 @@ list lives — `hooks.py` wires the dispatcher once for every DocType:
 
 * `PROJECT_SCOPED_DOCTYPES` — company comes from the project. Covers Opero's own
   Budget Line, Cash Advance-Reimbursable Form, Consultant Task, Project Budget,
-  Project Time Allocation, Task Allocation, Task Time Distribution and Actual Spend, plus the
+  Task Allocation and Actual Spend, plus the
   standard Task, Timesheet, Travel Request, Expense Claim, Material Request,
   Activity Type and Activity Cost.
 * `EMPLOYEE_SCOPED_DOCTYPES` — company comes from the employee, because the
@@ -179,8 +179,6 @@ counter:
 | Cash Advance-Reimbursable Form | `<ABBR>-CA-2632-0001` |
 | Consultant Task | `<ABBR>-CT-2608-0001` |
 | Project Budget | `<ABBR>-PROJ-0002/2026/01` |
-| Project Time Allocation | `<ABBR>-TA-<first name>-0826-0001` |
-| Task Time Distribution | `<ABBR>-TTD-2608-0001` |
 
 Existing documents keep the names they already have; only new ones are prefixed.
 
