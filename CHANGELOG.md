@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The timesheet cutoff (the 3rd of the next month) is checked when a timesheet is submitted. Before, it was checked only on approval, which only project managers do, and they were exempt, so late timesheets were never stopped. After the cutoff only the accountant (the Time Allocation Manager role) can submit a timesheet for that month, and the message says to ask the accountant. A timesheet submitted on time can still be approved after the cutoff; changing its entries for a month past the cutoff while it waits for approval also needs the accountant
+
 ## 0.3.17 — 2026-12-09
 
 ### Changed

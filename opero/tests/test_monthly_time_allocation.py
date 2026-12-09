@@ -464,7 +464,7 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 		with patch.object(monthly_time_allocation, "today", return_value="2026-12-09"):
 			unused = monthly_time_allocation.get_unused_months(self.task, self.employee)
 			self.assertEqual([(row.name, row.used, row.unused) for row in unused], [(october.name, 14, 3)])
-			with patch.object(monthly_time_allocation, "MONTH_LOCK_BYPASS_ROLE", "No such role"):
+			with patch.object(monthly_time_allocation, "CUTOFF_BYPASS_ROLE", "No such role"):
 				october.reload()
 				october.free_unused_hours()
 		self.assertEqual(frappe.db.get_value("Monthly Time Allocation", october.name, "hours"), 14)

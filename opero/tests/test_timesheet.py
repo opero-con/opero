@@ -235,13 +235,89 @@ class TestTimesheetBalances(FrappeTestCase):
 			with patch.object(timesheet, "nowdate", return_value="2026-02-03"):
 				timesheet._validate_submission_cutoff(doc)
 
-	def test_submission_cutoff_bypassed_for_projects_manager(self):
+	def _submit(self, previous_state):
 		doc = self._draft([2], date="2026-01-15")
+		previous = frappe._dict(
+			workflow_state=previous_state, time_logs=[frappe._dict(row) for row in doc.time_logs]
+		)
+		doc.get_doc_before_save = lambda: previous
+		return doc
+
+	def test_late_submission_is_refused_for_consultants_and_project_managers(self):
+		for role in ("Projects User", "Projects Manager"):
+			with (
+				patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+				patch.object(frappe, "get_roles", return_value=[role]),
+				self.assertRaisesRegex(frappe.ValidationError, "Ask the accountant to submit it"),
+			):
+				timesheet._validate_cutoff_on_submit(self._submit("Draft"))
+
+	def test_validate_checks_the_cutoff_when_the_workflow_submits(self):
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(frappe, "get_roles", return_value=["Projects User"]),
+		):
+			doc = self._submit("Draft")
+			doc.workflow_state = "Submitted"
+			with self.assertRaisesRegex(frappe.ValidationError, "Ask the accountant to submit it"):
+				timesheet.validate_timesheet(doc)
+			doc = self._submit("Draft")
+			doc.workflow_state = "Draft"
+			timesheet.validate_timesheet(doc)
+
+	def test_late_entries_compare_rows_without_an_end_time(self):
+		doc = self._draft([2, 2], date="2026-01-15")
+		doc.time_logs[0].to_time = "2026-01-15 11:00:00"
+		with patch.object(timesheet, "nowdate", return_value="2026-02-04"):
+			entries = timesheet.get_late_entries(doc)
+			self.assertEqual(entries, timesheet.get_late_entries(frappe._dict(time_logs=doc.time_logs[::-1])))
+		self.assertEqual(sum(entries.values()), 2)
+
+	def test_the_accountant_can_submit_after_the_cutoff(self):
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(frappe, "get_roles", return_value=["Time Allocation Manager"]),
+		):
+			timesheet._validate_cutoff_on_submit(self._submit("Draft"))
+
+	def test_a_timesheet_submitted_on_time_can_be_approved_after_the_cutoff(self):
 		with (
 			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
 			patch.object(frappe, "get_roles", return_value=["Projects Manager"]),
 		):
-			timesheet._validate_submission_cutoff(doc)
+			timesheet._validate_cutoff_on_submit(self._submit("Submitted"))
+
+	def test_editing_late_entries_of_a_submitted_timesheet_is_refused(self):
+		for change in ("hours", "added row"):
+			doc = self._submit("Submitted")
+			if change == "hours":
+				doc.time_logs[0].hours = 5
+			else:
+				doc.time_logs.append(frappe._dict(doc.time_logs[0]))
+			with (
+				patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+				patch.object(frappe, "get_roles", return_value=["Projects Manager"]),
+				self.assertRaisesRegex(frappe.ValidationError, "Ask the accountant to submit it"),
+			):
+				timesheet._validate_cutoff_on_submit(doc)
+
+	def test_the_accountant_can_edit_late_entries_of_a_submitted_timesheet(self):
+		doc = self._submit("Submitted")
+		doc.time_logs[0].hours = 5
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-04"),
+			patch.object(frappe, "get_roles", return_value=["Time Allocation Manager"]),
+		):
+			timesheet._validate_cutoff_on_submit(doc)
+
+	def test_editing_a_submitted_timesheet_before_the_cutoff_is_not_checked(self):
+		doc = self._submit("Submitted")
+		doc.time_logs[0].hours = 5
+		with (
+			patch.object(timesheet, "nowdate", return_value="2026-02-03"),
+			patch.object(frappe, "get_roles", return_value=["Projects Manager"]),
+		):
+			timesheet._validate_cutoff_on_submit(doc)
 
 
 class TestTimesheetZoho(FrappeTestCase):
