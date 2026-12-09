@@ -119,14 +119,14 @@ opero.task_allocation.is_budget_row_ready = function (frm, row) {
 
 opero.task_allocation.new_for_budget_row = function (frm, row) {
 	if (!opero.task_allocation.is_budget_row_ready(frm, row)) return;
-	frappe.new_doc("Task Allocation", { task: frm.doc.name, employee: row.personnel });
+	frappe.new_doc("Monthly Time Allocation", { task: frm.doc.name, employee: row.personnel });
 };
 
 opero.task_allocation.distribute = function (frm, row) {
 	if (!opero.task_allocation.is_budget_row_ready(frm, row)) return;
 	const args = { task: frm.doc.name, employee: row.personnel };
 	const load = (include_past) =>
-		frappe.xcall("opero.api.task_allocation.get_distribution", {
+		frappe.xcall("opero.api.monthly_time_allocation.get_distribution", {
 			...args,
 			include_past: include_past ? 1 : 0,
 		});
@@ -139,10 +139,10 @@ opero.task_allocation.distribute = function (frm, row) {
 				dialog.fields_dict.months.df.data = months;
 				dialog.fields_dict.months.grid.refresh();
 			});
-		const can_submit = frappe.model.can_submit("Task Allocation");
+		const can_submit = frappe.model.can_submit("Monthly Time Allocation");
 		const create = (values, submit) =>
 			frappe
-				.xcall("opero.api.task_allocation.create_distribution", {
+				.xcall("opero.api.monthly_time_allocation.create_distribution", {
 					...args,
 					rows: values.months || [],
 					submit: submit ? 1 : 0,
@@ -261,7 +261,7 @@ opero.task_allocation.show_distribution_note = function (dialog, plan, args) {
 				label: __("Open the drafts"),
 				onclick: () => {
 					dialog.hide();
-					frappe.set_route("List", "Task Allocation", { ...args, docstatus: 0 });
+					frappe.set_route("List", "Monthly Time Allocation", { ...args, docstatus: 0 });
 				},
 			},
 		})
@@ -294,6 +294,6 @@ opero.task_allocation.load = function (frm) {
 		return;
 	}
 	frappe
-		.xcall("opero.api.task_allocation.get_allocation_grid", { task: frm.doc.name })
+		.xcall("opero.api.monthly_time_allocation.get_allocation_grid", { task: frm.doc.name })
 		.then((grid) => opero.task_allocation.render(frm, grid));
 };

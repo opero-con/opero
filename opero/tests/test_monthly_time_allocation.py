@@ -1,4 +1,4 @@
-"""Task Allocation submission, derived totals, capacity, and the Task grid."""
+"""Monthly Time Allocation submission, derived totals, capacity, and the Task grid."""
 
 from datetime import date
 from unittest.mock import patch
@@ -9,7 +9,7 @@ from frappe.utils import flt
 
 from opero.events import task as task_events
 from opero.events.project import get_budget_unit
-from opero.opero.doctype.task_allocation import task_allocation
+from opero.opero.doctype.monthly_time_allocation import monthly_time_allocation
 from opero.patches.v0_4 import set_task_budgets_from_allocations as budget_patch
 
 
@@ -43,7 +43,7 @@ class TestTaskBudget(FrappeTestCase):
 	def _submit(self, hours, month="Feb"):
 		doc = frappe.get_doc(
 			dict(
-				doctype="Task Allocation",
+				doctype="Monthly Time Allocation",
 				task=self.task,
 				employee=self.employee,
 				month=month,
@@ -62,7 +62,7 @@ class TestTaskBudget(FrappeTestCase):
 		return task
 
 	def _row(self):
-		budget = task_allocation.get_budget(self.task, self.employee)
+		budget = monthly_time_allocation.get_budget(self.task, self.employee)
 		return (budget.hours, flt(budget.committed), budget.overrun) if budget else None
 
 	def test_allocation_within_budget_has_no_overrun(self):
@@ -85,7 +85,7 @@ class TestTaskBudget(FrappeTestCase):
 
 	def _lower_budget(self, hours):
 		frappe.db.set_value("Task Time Budget", {"parent": self.task}, "hours", hours)
-		task_allocation.update_budget_usage(self.task, self.employee)
+		monthly_time_allocation.update_budget_usage(self.task, self.employee)
 
 	def _amend(self, allocation, hours):
 		allocation.reload()
@@ -113,7 +113,7 @@ class TestTaskBudget(FrappeTestCase):
 	def test_submit_without_budget_row_is_refused(self):
 		draft = frappe.get_doc(
 			dict(
-				doctype="Task Allocation",
+				doctype="Monthly Time Allocation",
 				task=self.task,
 				employee=self.employee,
 				month="Feb",
@@ -200,15 +200,17 @@ class TestTaskBudget(FrappeTestCase):
 		self.assertEqual(get_budget_unit(None), {"unit": "Hours", "hours_per_day": 7})
 
 	def test_spread_hours_rounds_to_half_hours(self):
-		self.assertEqual(task_allocation.spread_hours(10, [1, 1, 1]), [3.5, 3.5, 3.0])
-		self.assertEqual(task_allocation.spread_hours(9, [140, 70]), [6.0, 3.0])
+		self.assertEqual(monthly_time_allocation.spread_hours(10, [1, 1, 1]), [3.5, 3.5, 3.0])
+		self.assertEqual(monthly_time_allocation.spread_hours(9, [140, 70]), [6.0, 3.0])
 
 	def _date_task(self):
 		frappe.db.set_value("Task", self.task, {"exp_start_date": "2026-01-15", "exp_end_date": "2026-03-10"})
 
 	def _distribution(self, today="2026-01-10", include_past=False):
-		with patch.object(task_allocation, "today", return_value=today):
-			return task_allocation.get_distribution(self.task, self.employee, include_past=include_past)
+		with patch.object(monthly_time_allocation, "today", return_value=today):
+			return monthly_time_allocation.get_distribution(
+				self.task, self.employee, include_past=include_past
+			)
 
 	def test_distribution_fills_only_months_with_nothing_submitted(self):
 		self._date_task()
@@ -216,7 +218,7 @@ class TestTaskBudget(FrappeTestCase):
 		self._submit(2, month="Jan")
 		frappe.get_doc(
 			dict(
-				doctype="Task Allocation",
+				doctype="Monthly Time Allocation",
 				task=self.task,
 				employee=self.employee,
 				month="Mar",
@@ -268,7 +270,7 @@ class TestTaskBudget(FrappeTestCase):
 	def test_distribution_weights_months_by_working_time(self):
 		self._date_task()
 		self._budget(21)
-		with patch.object(task_allocation, "get_available_hours", side_effect=[140, 70, 70]):
+		with patch.object(monthly_time_allocation, "get_available_hours", side_effect=[140, 70, 70]):
 			plan = self._distribution()
 		self.assertFalse(plan["evenly"])
 		self.assertEqual([row["hours"] for row in plan["months"]], [10.5, 5.0, 5.5])
@@ -287,26 +289,30 @@ class TestTaskBudget(FrappeTestCase):
 
 	def test_create_distribution_makes_drafts_for_months_with_hours(self):
 		self._budget(20)
-		names = task_allocation.create_distribution(
+		names = monthly_time_allocation.create_distribution(
 			self.task,
 			self.employee,
 			[{"month": "Jan", "year": "2026", "hours": 4}, {"month": "Feb", "year": 2026, "hours": 0}],
 		)
 		self.assertEqual(len(names), 1)
-		self.assertEqual(frappe.db.get_value("Task Allocation", names[0], ["docstatus", "hours"]), (0, 4))
+		self.assertEqual(
+			frappe.db.get_value("Monthly Time Allocation", names[0], ["docstatus", "hours"]), (0, 4)
+		)
 
 	def test_create_distribution_can_submit_the_allocations(self):
 		self._budget(20)
-		names = task_allocation.create_distribution(
+		names = monthly_time_allocation.create_distribution(
 			self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 6}], submit=True
 		)
-		self.assertEqual(frappe.db.get_value("Task Allocation", names[0], ["docstatus", "hours"]), (1, 6))
+		self.assertEqual(
+			frappe.db.get_value("Monthly Time Allocation", names[0], ["docstatus", "hours"]), (1, 6)
+		)
 
 	def test_create_distribution_refuses_more_than_is_left(self):
 		self._budget(10)
 		self._submit(4)
 		with self.assertRaisesRegex(frappe.ValidationError, "add up to 7h, but only 6h"):
-			task_allocation.create_distribution(
+			monthly_time_allocation.create_distribution(
 				self.task, self.employee, [{"month": "Mar", "year": "2026", "hours": 7}]
 			)
 
@@ -326,15 +332,15 @@ class TestTaskBudget(FrappeTestCase):
 		self._budget(3)
 		self._budget(4)
 		other = self._record("Employee", first_name="Budget other", employee_name="Budget other")
-		frappe.db.set_value("Task Allocation", allocation.name, {"employee": other, "hours": 9})
+		frappe.db.set_value("Monthly Time Allocation", allocation.name, {"employee": other, "hours": 9})
 		with patch.object(budget_patch, "show_hours_budget"):
 			budget_patch.execute()
 		self.assertEqual(self._row(), (7, 0, 0))
-		added = task_allocation.get_budget(self.task, other)
+		added = monthly_time_allocation.get_budget(self.task, other)
 		self.assertEqual((added.hours, added.committed, added.overrun), (0, 9, 9))
 
 
-class TestTaskAllocation(FrappeTestCase):
+class TestMonthlyTimeAllocation(FrappeTestCase):
 	def setUp(self):
 		self.previous_user = frappe.session.user
 		frappe.set_user("Administrator")
@@ -372,10 +378,10 @@ class TestTaskAllocation(FrappeTestCase):
 		)
 
 	def _allocate(self, day, hours, submit=True, task=None):
-		month = task_allocation.get_month_fields(day)
+		month = monthly_time_allocation.get_month_fields(day)
 		doc = frappe.get_doc(
 			dict(
-				doctype="Task Allocation",
+				doctype="Monthly Time Allocation",
 				task=task or self.task,
 				employee=self.employee,
 				month=month["month"],
@@ -420,7 +426,7 @@ class TestTaskAllocation(FrappeTestCase):
 	def test_year_must_be_four_digits(self):
 		doc = frappe.get_doc(
 			dict(
-				doctype="Task Allocation",
+				doctype="Monthly Time Allocation",
 				task=self.task,
 				employee=self.employee,
 				month="Feb",
@@ -445,7 +451,7 @@ class TestTaskAllocation(FrappeTestCase):
 		second = self._allocate("2026-02-20", 7)
 		self.assertEqual(self._totals(), (9, 9))
 		self.assertEqual(
-			task_allocation.get_same_task_allocations(
+			monthly_time_allocation.get_same_task_allocations(
 				self.task, self.employee, date(2026, 2, 1), exclude=second.name
 			),
 			[{"name": first.name, "hours": 2}],
@@ -465,7 +471,7 @@ class TestTaskAllocation(FrappeTestCase):
 		self._allocate("2026-05-09", 1.5)
 		self._allocate("2026-05-12", 100, submit=False)
 		self._submit_timesheet("2026-01-20", 3)
-		grid = task_allocation.get_allocation_grid(self.task)
+		grid = monthly_time_allocation.get_allocation_grid(self.task)
 		self.assertEqual(grid["months"], ["2026-01-01", "2026-02-01", "2026-03-01", "2026-05-01"])
 		self.assertEqual(grid["allocated"], [[self.employee, "2026-05-01", 5.5]])
 		self.assertEqual(grid["used"], [[self.employee, "2026-01-01", 3.0]])
@@ -481,7 +487,7 @@ class TestTaskAllocation(FrappeTestCase):
 			from_time="2026-01-20 09:00:00",
 			hours=2,
 		)
-		grid = task_allocation.get_allocation_grid(self.task)
+		grid = monthly_time_allocation.get_allocation_grid(self.task)
 		self.assertEqual(grid["used"], [])
 		self.assertTrue(all(row["employee"] for row in grid["employees"]))
 
@@ -492,13 +498,15 @@ class TestTaskAllocation(FrappeTestCase):
 		task._doc_before_save = frappe.get_doc("Task", self.task)
 		task.project = other
 		task_events._move_allocations_with_task(task)
-		self.assertEqual(frappe.db.get_value("Task Allocation", {"task": self.task}, "project"), other)
+		self.assertEqual(
+			frappe.db.get_value("Monthly Time Allocation", {"task": self.task}, "project"), other
+		)
 		self.assertEqual(frappe.db.get_value("Project", other, "custom_allocated_hours"), 10)
 		self.assertEqual(frappe.db.get_value("Project", self.project, "custom_allocated_hours"), 0)
 
 	def test_month_must_be_one_of_the_options(self):
 		with self.assertRaises(frappe.ValidationError):
-			task_allocation.get_month_start("Sept", "2026")
+			monthly_time_allocation.get_month_start("Sept", "2026")
 
 	def test_capacity_counts_every_task_but_the_excluded_record(self):
 		mine = self._allocate("2026-02-01", 10)
@@ -506,12 +514,12 @@ class TestTaskAllocation(FrappeTestCase):
 		self._budget(other_task)
 		self._allocate("2026-02-01", 6, task=other_task)
 		self._allocate("2026-02-01", 50, submit=False, task=other_task)
-		capacity = task_allocation.get_capacity(self.employee, date(2026, 2, 1), exclude=mine.name)
+		capacity = monthly_time_allocation.get_capacity(self.employee, date(2026, 2, 1), exclude=mine.name)
 		self.assertEqual(capacity["allocated"], 6)
 
 	def test_over_capacity_warns_on_submit_but_submits(self):
 		frappe.clear_messages()
-		with patch.object(task_allocation, "get_available_hours", return_value=20):
+		with patch.object(monthly_time_allocation, "get_available_hours", return_value=20):
 			doc = self._allocate("2026-02-01", 25, submit=False)
 			self.assertEqual(frappe.get_message_log(), [])
 			doc.submit()
@@ -521,7 +529,7 @@ class TestTaskAllocation(FrappeTestCase):
 	def test_capacity_issue_reports_missing_standard_hours(self):
 		with patch.object(frappe.db, "get_single_value", return_value=0):
 			self.assertEqual(
-				task_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
+				monthly_time_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
 				{"reason": "standard_hours_missing"},
 			)
 
@@ -530,20 +538,20 @@ class TestTaskAllocation(FrappeTestCase):
 		report = frappe._dict(employees=[person], calendars={})
 		with (
 			patch.object(frappe.db, "get_single_value", return_value=7),
-			patch.object(task_allocation, "WeeklyHours", return_value=report),
+			patch.object(monthly_time_allocation, "WeeklyHours", return_value=report),
 		):
 			self.assertEqual(
-				task_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
+				monthly_time_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
 				{"reason": "part_time"},
 			)
 			person.employment_type = "Full-time"
 			self.assertEqual(
-				task_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
+				monthly_time_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
 				{"reason": "holiday_list_missing"},
 			)
 			report.employees = []
 			self.assertEqual(
-				task_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
+				monthly_time_allocation.get_capacity_issue(self.employee, date(2026, 2, 1)),
 				{"reason": "employee_unavailable"},
 			)
 
@@ -580,9 +588,11 @@ class TestTaskAllocation(FrappeTestCase):
 			self._record(
 				"Attendance", employee=self.employee, attendance_date=day, status=status, docstatus=1
 			)
-		self.assertEqual(task_allocation.get_available_hours(self.employee, date(2026, 2, 1)), 17.5 * 7)
-		self.assertIsNone(task_allocation.get_available_hours(self.employee, date(2027, 2, 1)))
 		self.assertEqual(
-			task_allocation.get_capacity_issue(self.employee, date(2027, 2, 1)),
+			monthly_time_allocation.get_available_hours(self.employee, date(2026, 2, 1)), 17.5 * 7
+		)
+		self.assertIsNone(monthly_time_allocation.get_available_hours(self.employee, date(2027, 2, 1)))
+		self.assertEqual(
+			monthly_time_allocation.get_capacity_issue(self.employee, date(2027, 2, 1)),
 			{"reason": "holiday_list_out_of_range", "holiday_list": holidays},
 		)

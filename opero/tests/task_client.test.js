@@ -321,7 +321,7 @@ test("Distribute warns about drafts, with Open the drafts beside the warning", (
 	assert.equal(shown.hidden, true);
 	assert.equal(
 		JSON.stringify(routes),
-		JSON.stringify([["List", "Task Allocation", { ...ARGS, docstatus: 0 }]])
+		JSON.stringify([["List", "Monthly Time Allocation", { ...ARGS, docstatus: 0 }]])
 	);
 });
 

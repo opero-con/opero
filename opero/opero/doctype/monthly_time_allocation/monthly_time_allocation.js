@@ -1,4 +1,4 @@
-frappe.ui.form.on("Task Allocation", {
+frappe.ui.form.on("Monthly Time Allocation", {
 	onload(frm) {
 		if (!frm.is_new()) return;
 		const today = frappe.datetime.str_to_obj(frappe.datetime.get_today());
@@ -56,7 +56,7 @@ function show_allocation_summary(frm) {
 		return;
 	}
 	return frappe
-		.xcall("opero.api.task_allocation.get_capacity", {
+		.xcall("opero.api.monthly_time_allocation.get_capacity", {
 			employee,
 			month,
 			year,

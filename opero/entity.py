@@ -47,7 +47,7 @@ PROJECT_SCOPED_DOCTYPES: dict[str, ProjectScope] = {
 	"Cash Advance-Reimbursable Form": ProjectScope("project"),
 	"Consultant Task": ProjectScope("project"),
 	"Project Budget": ProjectScope("project"),
-	"Task Allocation": ProjectScope("project", via=("task", "Task")),
+	"Monthly Time Allocation": ProjectScope("project", via=("task", "Task")),
 	"Actual Spend": ProjectScope("project", via=("cash_advance", "Cash Advance-Reimbursable Form")),
 	# Standard DocTypes driven by Opero's project workflow
 	"Task": ProjectScope("project"),

@@ -73,8 +73,8 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
-   "label": "Task Allocation",
-   "link_to": "Task Allocation",
+   "label": "Monthly Time Allocation",
+   "link_to": "Monthly Time Allocation",
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
@@ -317,7 +317,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-04 04:35:21.645992",
+ "modified": "2026-12-09 12:10:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Opero",

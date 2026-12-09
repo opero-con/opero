@@ -22,7 +22,7 @@ HOURS_TOLERANCE = 0.000001
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
-class TaskAllocation(Document):
+class MonthlyTimeAllocation(Document):
 	"""Planned hours for one employee on one task in one month; only submitted records count."""
 
 	def validate(self):
@@ -117,7 +117,7 @@ class TaskAllocation(Document):
 
 	@property
 	def amended_hours(self):
-		return flt(frappe.db.get_value("Task Allocation", self.amended_from, "hours"))
+		return flt(frappe.db.get_value("Monthly Time Allocation", self.amended_from, "hours"))
 
 	@property
 	def month_label(self):
@@ -140,7 +140,7 @@ class TaskAllocation(Document):
 
 
 def update_allocated_totals(task):
-	"""Recompute the task's and its project's allocated hours from Task Allocation."""
+	"""Recompute the task's and its project's allocated hours from Monthly Time Allocation."""
 	project = frappe.db.get_value("Task", task, "project")
 	frappe.db.set_value(
 		"Task", task, "custom_total_allocated", get_allocated_hours(task=task), update_modified=False
@@ -162,7 +162,9 @@ def update_project_allocated_hours(project):
 def get_allocated_hours(**filters):
 	"""Sum of submitted allocation hours matching the filters."""
 	rows = frappe.get_all(
-		"Task Allocation", filters={**filters, "docstatus": 1}, fields=[{"SUM": "hours", "as": "hours"}]
+		"Monthly Time Allocation",
+		filters={**filters, "docstatus": 1},
+		fields=[{"SUM": "hours", "as": "hours"}],
 	)
 	return flt(rows[0].hours) if rows else 0
 
@@ -192,7 +194,7 @@ def get_overrun(allocated, budget_hours):
 def get_budget_usage(task):
 	"""Submitted allocation hours per employee on the task."""
 	rows = frappe.get_all(
-		"Task Allocation",
+		"Monthly Time Allocation",
 		filters={"task": task, "docstatus": 1},
 		fields=["employee", "personnel_name", {"SUM": "hours", "as": "hours"}],
 		group_by="employee, personnel_name",
@@ -289,7 +291,9 @@ def get_same_task_allocations(task, employee, month_start, exclude=None):
 	filters = {"task": task, "employee": employee, "month_start": month_start, "docstatus": 1}
 	if exclude:
 		filters["name"] = ("!=", exclude)
-	return frappe.get_all("Task Allocation", filters=filters, fields=["name", "hours"], order_by="creation")
+	return frappe.get_all(
+		"Monthly Time Allocation", filters=filters, fields=["name", "hours"], order_by="creation"
+	)
 
 
 def get_month_fields(value):
@@ -327,7 +331,7 @@ def get_distribution(task, employee, include_past=False):
 		"remaining": remaining,
 		"evenly": evenly,
 		"drafts": frappe.get_all(
-			"Task Allocation",
+			"Monthly Time Allocation",
 			filters={"task": task, "employee": employee, "docstatus": 0},
 			fields=["name", "month", "year", "hours"],
 			order_by="month_start",
@@ -365,7 +369,7 @@ def get_unallocated_hours(task, employee):
 def get_allocated_hours_by_month(task, employee):
 	"""Submitted allocation hours per month start."""
 	rows = frappe.get_all(
-		"Task Allocation",
+		"Monthly Time Allocation",
 		filters={"task": task, "employee": employee, "docstatus": 1},
 		fields=["month_start", {"SUM": "hours", "as": "hours"}],
 		group_by="month_start",
@@ -395,7 +399,7 @@ def create_distribution(task, employee, rows, submit=False):
 	for row in rows:
 		doc = frappe.get_doc(
 			{
-				"doctype": "Task Allocation",
+				"doctype": "Monthly Time Allocation",
 				"task": task,
 				"employee": employee,
 				"month": row["month"],
@@ -413,7 +417,7 @@ def create_distribution(task, employee, rows, submit=False):
 def get_allocation_grid(task):
 	"""Submitted allocation and timesheet hours per employee and month for the Task form grid."""
 	allocations = frappe.get_all(
-		"Task Allocation",
+		"Monthly Time Allocation",
 		filters={"task": task, "docstatus": 1},
 		fields=[
 			"employee",
@@ -463,5 +467,5 @@ def get_allocation_grid(task):
 		],
 		"allocated": [[row.employee, str(row.month_start), flt(row.hours)] for row in allocations],
 		"used": [[row.employee, row.month, flt(row.hours)] for row in used],
-		"can_create": bool(frappe.has_permission("Task Allocation", "create")),
+		"can_create": bool(frappe.has_permission("Monthly Time Allocation", "create")),
 	}

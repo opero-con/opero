@@ -32,7 +32,7 @@ def validate_timesheet(doc, _method=None):
 
 
 def get_budgeted_projects(employee):
-	"""Projects with a positive submitted Task Allocation in any month."""
+	"""Projects with a positive submitted Monthly Time Allocation in any month."""
 	if not employee:
 		return []
 	return [
@@ -40,7 +40,7 @@ def get_budgeted_projects(employee):
 		for row in frappe.db.sql(
 			"""
 			SELECT DISTINCT task.project
-			FROM `tabTask Allocation` allocation
+			FROM `tabMonthly Time Allocation` allocation
 			JOIN `tabTask` task ON task.name = allocation.task
 			WHERE allocation.employee = %s AND allocation.docstatus = 1
 			  AND allocation.hours > 0 AND COALESCE(task.project, '') != ''
@@ -56,7 +56,7 @@ def _validate_budgeted_project(doc):
 		frappe.throw("Select a Project.", title="Project required")
 	if doc.employee and doc.parent_project not in get_budgeted_projects(doc.employee):
 		frappe.throw(
-			"Select a project with a submitted Task Allocation for this personnel.",
+			"Select a project with a submitted Monthly Time Allocation for this personnel.",
 			title="No project allocation",
 		)
 
@@ -276,7 +276,7 @@ def get_monthly_balances(employee, rows, name=None, lock=False):
 	allocated = frappe.db.sql(
 		"""
 		SELECT task, CONCAT(month, ' ', year) AS month, SUM(hours) AS hours
-		FROM `tabTask Allocation`
+		FROM `tabMonthly Time Allocation`
 		WHERE docstatus = 1 AND employee = %(employee)s AND task IN %(tasks)s
 		GROUP BY task, month, year
 		""",

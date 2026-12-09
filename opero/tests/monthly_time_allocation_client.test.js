@@ -1,4 +1,4 @@
-// Run with: node --test opero/tests/task_allocation_client.test.js
+// Run with: node --test opero/tests/monthly_time_allocation_client.test.js
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -64,7 +64,10 @@ function loadForm(capacity) {
 	vm.createContext(context);
 	vm.runInContext(
 		fs.readFileSync(
-			path.join(__dirname, "../opero/doctype/task_allocation/task_allocation.js"),
+			path.join(
+				__dirname,
+				"../opero/doctype/monthly_time_allocation/monthly_time_allocation.js"
+			),
 			"utf8"
 		),
 		context
