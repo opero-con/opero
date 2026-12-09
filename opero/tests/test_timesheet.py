@@ -86,7 +86,6 @@ class TestTimesheetBalances(FrappeTestCase):
 				project=self.project,
 				employee=self.employee,
 				hours=hours,
-				docstatus=1,
 				**monthly_time_allocation.get_month_fields(month),
 			)
 

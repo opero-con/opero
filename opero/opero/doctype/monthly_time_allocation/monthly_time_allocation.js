@@ -15,12 +15,12 @@ frappe.ui.form.on("Monthly Time Allocation", {
 	month: show_allocation_summary,
 	year: show_allocation_summary,
 	personnel_name(frm) {
-		if (frm.doc.docstatus === 0 && frm.allocation_capacity) {
+		if (frm.allocation_capacity) {
 			set_allocation_summary(frm, capacity_table(frm.doc, frm.allocation_capacity));
 		}
 	},
 	hours(frm) {
-		if (frm.doc.docstatus === 0 && frm.allocation_capacity) {
+		if (frm.allocation_capacity) {
 			set_allocation_summary(frm, capacity_table(frm.doc, frm.allocation_capacity));
 		} else {
 			show_allocation_summary(frm);
@@ -48,10 +48,10 @@ function set_allocation_summary(frm, html) {
 }
 
 function show_allocation_summary(frm) {
-	const { task, employee, month, year, docstatus } = frm.doc;
+	const { task, employee, month, year } = frm.doc;
 	const request = (frm.allocation_summary_request = (frm.allocation_summary_request || 0) + 1);
 	frm.allocation_capacity = null;
-	if (!employee || !month || !/^\d{4}$/.test(year || "") || docstatus !== 0) {
+	if (!employee || !month || !/^\d{4}$/.test(year || "")) {
 		set_allocation_summary(frm, "");
 		return;
 	}

@@ -97,7 +97,6 @@ function loadBudgetTable(budget, { rows = [], write = true } = {}) {
 			},
 			prompt: (fields, callback) => context.prompts.push({ fields, callback }),
 			model: {
-				can_submit: () => true,
 				set_value: (doctype, name, fieldname, value) =>
 					(rows.find((row) => row.name === name)[fieldname] = value),
 			},
@@ -172,7 +171,7 @@ test("Time Budget reads in days, with the unit switch beside its title", () => {
 	const table = render(ALLOCATIONS);
 	assert.match(table, /is-budget text-right">5</);
 	assert.match(table, /is-allocated text-right">3\.13</);
-	assert.match(table, /data-month="2026-11-01" title="New allocation">1\.88</);
+	assert.match(table, /data-month="2026-11-01" title="Edit allocation">1\.88</);
 	assert.equal(head.appended[0].value, "Days");
 });
 
@@ -225,7 +224,7 @@ test("Each person with a budget gets a + menu, and editors can add people", () =
 		["Allocate a month", false, ""],
 		["Distribute remaining", false, "15h left"],
 		["Revise budget", false, ""],
-		["Remove from budget", true, "Cancel their allocations first"],
+		["Remove from budget", true, "Delete their allocations first"],
 	]);
 });
 
@@ -287,9 +286,7 @@ const PLAN = {
 		{ month: "Dec", year: "2026", allocated: 4, hours: 0 },
 		{ month: "Jan", year: "2027", allocated: 0, hours: 12 },
 	],
-	drafts: [],
 };
-const ARGS = { task: "TASK-1", employee: "EMP-1" };
 
 test("Distribute explains how the hours left are split", () => {
 	const { context } = loadBudgetTable({ unit: "Hours", hours_per_day: 8 });
@@ -301,28 +298,69 @@ test("Distribute explains how the hours left are split", () => {
 	assert.doesNotMatch(note, /Allocate|Save as drafts/);
 });
 
-test("Distribute warns about drafts, with Open the drafts beside the warning", () => {
-	const { context } = loadBudgetTable({ unit: "Hours", hours_per_day: 8 });
-	const shown = {};
-	const routes = [];
-	context.frappe.ui.alert = (opts) => ({
-		prependTo: (target) => Object.assign(shown, { opts, target }),
-	});
-	context.frappe.set_route = (...route) => routes.push(route);
-	const $wrapper = { html: (value) => (shown.html = value) };
-	const dialog = { fields_dict: { note: { $wrapper } }, hide: () => (shown.hidden = true) };
-	const drafts = [{ name: "TAL1", month: "Dec", year: "2026", hours: 3 }];
-	context.opero.task_allocation.show_distribution_note(dialog, { ...PLAN, drafts }, ARGS);
-	assert.equal(shown.opts.title, "3h is already in draft allocations: Dec 2026 3h");
-	assert.equal(shown.opts.description, undefined);
-	assert.equal(shown.target, $wrapper);
-	assert.match(shown.html, /Drafts are not counted here/);
-	shown.opts.primary_action.onclick();
-	assert.equal(shown.hidden, true);
-	assert.equal(
-		JSON.stringify(routes),
-		JSON.stringify([["List", "Monthly Time Allocation", { ...ARGS, docstatus: 0 }]])
+test("A month cell edits that month's hours in days and its Deliverables in place", async () => {
+	const { context, frm, show, render } = loadBudgetTable({ unit: "Days", hours_per_day: 8 });
+	show();
+	render(ALLOCATIONS);
+	const calls = [];
+	context.frappe.xcall = (method, args) => {
+		calls.push([method.split(".").pop(), { ...args }]);
+		return Promise.resolve({ name: "TAL1", hours: 16, deliverables: "Draft report" });
+	};
+	context.frappe.ui.Dialog = function (opts) {
+		Object.assign(this, opts, {
+			show: () => calls.push(["show"]),
+			hide: () => calls.push(["hide"]),
+		});
+	};
+	frm.reload_doc = () => calls.push(["reload"]);
+	const dialog = await context.opero.task_allocation.edit_month(frm, "EMP-1", "2026-12-01");
+	assert.equal(dialog.title, "Brian in 2026-12");
+	assert.deepEqual(
+		JSON.parse(
+			JSON.stringify(
+				dialog.fields.map((field) => [field.fieldname, field.label, field.default])
+			)
+		),
+		[
+			["hours", "Allocated (days)", 2],
+			["deliverables", "Deliverables", "Draft report"],
+		]
 	);
+	await dialog.primary_action({ hours: 3, deliverables: "Final report" });
+	assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+		["get_month_allocation", { task: "TASK-1", employee: "EMP-1", month_start: "2026-12-01" }],
+		["show"],
+		[
+			"set_allocation",
+			{
+				task: "TASK-1",
+				employee: "EMP-1",
+				month_start: "2026-12-01",
+				hours: 24,
+				deliverables: "Final report",
+			},
+		],
+		["hide"],
+		["reload"],
+	]);
+});
+
+test("A refused month keeps its dialog open", async () => {
+	const { context, frm, show, render } = loadBudgetTable({ unit: "Hours", hours_per_day: 8 });
+	show();
+	render(ALLOCATIONS);
+	let hidden = false;
+	context.frappe.xcall = (method) =>
+		method.endsWith("set_allocation")
+			? Promise.reject(new Error("Over the task budget"))
+			: Promise.resolve({ hours: 0 });
+	context.frappe.ui.Dialog = function (opts) {
+		Object.assign(this, opts, { show: () => {}, hide: () => (hidden = true) });
+	};
+	const dialog = await context.opero.task_allocation.edit_month(frm, "EMP-1", "2026-12-01");
+	await assert.rejects(dialog.primary_action({ hours: 50 }));
+	assert.equal(hidden, false);
 });
 
 test("Distribute points to past months when the task has none left", () => {

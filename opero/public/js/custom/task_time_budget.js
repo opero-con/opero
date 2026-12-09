@@ -40,7 +40,7 @@ opero.task_allocation.get_row_actions = function (frm, row) {
 			disabled: !!cannot_edit || flt(row.committed) > 0,
 			description:
 				cannot_edit ||
-				(flt(row.committed) > 0 ? __("Cancel their allocations first") : ""),
+				(flt(row.committed) > 0 ? __("Delete their allocations first") : ""),
 			onclick: () => opero.task_allocation.remove_person(frm, row),
 		},
 	];
@@ -111,6 +111,65 @@ opero.task_allocation.remove_person = function (frm, row) {
 		frappe.model.clear_doc(row.doctype, row.name);
 		frm.save();
 	});
+};
+
+// Hours are typed in the view unit; clearing hours and Deliverables deletes the month.
+// The dialog stays open when the save is refused, so hours freed from its message can be saved again.
+opero.task_allocation.edit_month = function (frm, employee, month_start) {
+	const args = { task: frm.doc.name, employee, month_start };
+	return frappe
+		.xcall("opero.api.monthly_time_allocation.get_month_allocation", args)
+		.then((allocation) => {
+			const display = opero.task_allocation.displays[frm.doc.name] || {};
+			const person = frm.opero_allocation_grid.employees.find(
+				(e) => e.employee === employee
+			);
+			const dialog = new frappe.ui.Dialog({
+				title: __("{0} in {1}", [
+					(person && person.employee_name) || employee,
+					moment(month_start).format("MMM YYYY"),
+				]),
+				fields: [
+					{
+						...opero.task_allocation.budget_field(frm, flt(allocation.hours)),
+						fieldname: "hours",
+						reqd: 0,
+						label: display.in_days ? __("Allocated (days)") : __("Allocated (hours)"),
+					},
+					{
+						fieldname: "deliverables",
+						fieldtype: "Small Text",
+						label: __("Deliverables"),
+						default: allocation.deliverables,
+					},
+				],
+				primary_action_label: __("Save"),
+				primary_action: ({ hours, deliverables }) =>
+					frappe
+						.xcall("opero.api.monthly_time_allocation.set_allocation", {
+							...args,
+							hours: opero.task_allocation.to_hours(frm, hours || 0),
+							deliverables: deliverables || "",
+						})
+						.then(() => {
+							dialog.hide();
+							frm.reload_doc();
+						}),
+			});
+			// Lets a Free link in a refusal message fill in the hours that now fit.
+			opero.task_allocation.month_editor = {
+				get_hours: () =>
+					opero.task_allocation.to_hours(frm, dialog.get_value("hours") || 0),
+				set_hours: (hours) =>
+					dialog.set_value(
+						"hours",
+						display.in_days ? flt(hours / display.per_day, 2) : flt(hours, 2)
+					),
+			};
+			dialog.onhide = () => (opero.task_allocation.month_editor = null);
+			dialog.show();
+			return dialog;
+		});
 };
 
 opero.task_allocation.format_in_view = function (frm, hours) {
@@ -232,9 +291,9 @@ opero.task_allocation.person_row = function (context, { employee, employee_name 
 			const spent = used[`${employee}|${month}`] || 0;
 			total += hours;
 			const value = grid.can_create
-				? `<a href="#" class="opero-new-allocation" data-employee="${esc(
+				? `<a href="#" class="opero-edit-allocation" data-employee="${esc(
 						employee
-				  )}" data-month="${month}" title="${__("New allocation")}">${fmt(hours)}</a>`
+				  )}" data-month="${month}" title="${__("Edit allocation")}">${fmt(hours)}</a>`
 				: `<div>${fmt(hours)}</div>`;
 			const note = spent
 				? `<div class="small ${spent > hours ? "text-danger" : "text-muted"}">${__(
@@ -284,13 +343,9 @@ opero.task_allocation.totals_row = function (context) {
 };
 
 opero.task_allocation.bind_table = function (frm, $wrapper) {
-	$wrapper.find(".opero-new-allocation").on("click", function (event) {
+	$wrapper.find(".opero-edit-allocation").on("click", function (event) {
 		event.preventDefault();
-		const values = { task: frm.doc.name, employee: this.dataset.employee };
-		const [year, month] = this.dataset.month.split("-");
-		values.year = year;
-		values.month = opero.task_allocation.MONTHS[Number(month) - 1];
-		frappe.new_doc("Monthly Time Allocation", values);
+		opero.task_allocation.edit_month(frm, this.dataset.employee, this.dataset.month);
 	});
 	$wrapper.find(".opero-add-person").on("click", () => opero.task_allocation.add_person(frm));
 	$wrapper.find(".opero-row-actions").each(function () {

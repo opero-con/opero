@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Monthly Time Allocations are no longer submitted. There is one per person, task and month, edited in place: clicking a month on the Task's Time Budget grid edits its hours (in the project's unit) and Deliverables, and clearing both removes the month. Distribute remaining adds to months that already have hours. Every save still keeps months within the task budget and refuses lowering a month below the hours already submitted on timesheets
+- A month's allocations lock after its timesheet cutoff, the 3rd of the next month. The new Time Allocation Manager role, for the accountant, can still change them
+- When a month would go over the task budget, the message lists past months whose allocation is more than the hours submitted on timesheets, each with a Free link that lowers that month to the hours used. Freeing works in locked months too, since it never goes below what was logged; the grid's month dialog stays open so the user can save again
+- On upgrade, cancelled allocations and drafts of a month that already has a submitted allocation are removed, and several allocations for the same month are merged into one with their Deliverables joined. Any other draft becomes a ToDo for the project manager with its hours and Deliverables, then is removed. Saved reports read every allocation instead of only submitted ones
+
 ## 0.3.16 — 2026-12-09
 
 ### Fixed
