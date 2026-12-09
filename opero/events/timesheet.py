@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import timedelta
 from math import isfinite
 
@@ -10,6 +11,7 @@ from frappe import _
 from frappe.utils import (
 	add_to_date,
 	escape_html,
+	flt,
 	get_datetime,
 	get_first_day,
 	get_timedelta,
@@ -21,7 +23,9 @@ from opero.entity import resolve_company
 from opero.events.project import get_rate_factor
 
 SUBMISSION_CUTOFF_DAY = 3
-SUBMISSION_CUTOFF_BYPASS_ROLES = {"Projects Manager"}
+# The accountant's role: submits timesheets after the cutoff and changes allocations in closed months.
+CUTOFF_BYPASS_ROLE = "Time Allocation Manager"
+SUBMITTED_WORKFLOW_STATE = "Submitted"
 
 
 def validate_timesheet(doc, _method=None):
@@ -29,6 +33,8 @@ def validate_timesheet(doc, _method=None):
 	_set_week_of_month(doc)
 	_anti_spill(doc)
 	_validate_allocated_hours(doc)
+	if doc.get("workflow_state") == SUBMITTED_WORKFLOW_STATE:
+		_validate_cutoff_on_submit(doc)
 
 
 def get_budgeted_projects(employee):
@@ -160,7 +166,7 @@ def _set_week_of_month(doc):
 
 def before_submit_timesheet(doc, _method=None):
 	_warn_missing_personnel_rates(doc)
-	_validate_submission_cutoff(doc)
+	_validate_cutoff_on_submit(doc)
 
 
 def _safe_html(value) -> str:
@@ -257,8 +263,41 @@ def get_submission_cutoff(month_start):
 	return get_first_day(month_start, d_months=1) + timedelta(days=SUBMISSION_CUTOFF_DAY - 1)
 
 
+def _validate_cutoff_on_submit(doc):
+	"""Check the cutoff when a timesheet is submitted, through the approval workflow or directly.
+
+	Once submitted, a timesheet is checked again only when its entries in months past the cutoff
+	change, so one submitted on time can still be approved after the cutoff.
+	"""
+	previous = doc.get_doc_before_save()
+	if (
+		previous
+		and previous.get("workflow_state") == SUBMITTED_WORKFLOW_STATE
+		and get_late_entries(doc) == get_late_entries(previous)
+	):
+		return
+	_validate_submission_cutoff(doc)
+
+
+def get_late_entries(doc):
+	"""The time logs in months whose cutoff has passed, counted by their values; order is ignored."""
+	today = getdate(nowdate())
+	return Counter(
+		(
+			get_datetime(row.from_time),
+			get_datetime(row.to_time) if row.to_time else None,
+			flt(row.hours),
+			row.task or "",
+			row.project or "",
+			row.activity_type or "",
+		)
+		for row in (doc.get("time_logs") or [])
+		if row.from_time and today > get_submission_cutoff(get_first_day(row.from_time))
+	)
+
+
 def _validate_submission_cutoff(doc):
-	if SUBMISSION_CUTOFF_BYPASS_ROLES & set(frappe.get_roles()):
+	if CUTOFF_BYPASS_ROLE in frappe.get_roles():
 		return
 	months = {get_first_day(row.from_time) for row in (doc.time_logs or []) if row.from_time}
 	if not months:
@@ -269,8 +308,7 @@ def _validate_submission_cutoff(doc):
 		if today > cutoff:
 			frappe.throw(
 				f"Timesheet entries for <b>{month_start.strftime('%B %Y')}</b> were due by "
-				f"<b>{cutoff.strftime('%d %b %Y')}</b>. Please contact your project manager to submit "
-				"after the cutoff.",
+				f"<b>{cutoff.strftime('%d %b %Y')}</b>. Ask the accountant to submit it.",
 				title="Submission cutoff passed",
 			)
 

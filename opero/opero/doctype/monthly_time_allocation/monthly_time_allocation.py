@@ -17,11 +17,10 @@ from frappe.utils import (
 	today,
 )
 
-from opero.events.timesheet import get_submission_cutoff
+from opero.events.timesheet import CUTOFF_BYPASS_ROLE, get_submission_cutoff
 from opero.opero.report.weekly_hours.weekly_hours import WeeklyHours
 
 HOURS_TOLERANCE = 0.000001
-MONTH_LOCK_BYPASS_ROLE = "Time Allocation Manager"
 FREE_UNUSED_HOURS_LINK = "opero-free-unused-hours"
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -80,13 +79,13 @@ class MonthlyTimeAllocation(Document):
 			)
 
 	def validate_month_open(self):
-		if self.flags.free_unused_hours or MONTH_LOCK_BYPASS_ROLE in frappe.get_roles():
+		if self.flags.free_unused_hours or CUTOFF_BYPASS_ROLE in frappe.get_roles():
 			return
 		cutoff = get_submission_cutoff(self.month_start)
 		if getdate(today()) > cutoff:
 			frappe.throw(
 				_("{0} closed on {1}, when its timesheets were due. Ask a {2} to change it.").format(
-					self.month_label, cutoff.strftime("%d %b %Y"), _(MONTH_LOCK_BYPASS_ROLE)
+					self.month_label, cutoff.strftime("%d %b %Y"), _(CUTOFF_BYPASS_ROLE)
 				),
 				title=_("Month closed"),
 			)
