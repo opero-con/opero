@@ -141,3 +141,10 @@ def get_personnel_projects(doctype, txt, searchfield, start, page_len, filters):
 		limit_page_length=page_len,
 	)
 	return [[row.name, row.project_name] for row in rows]
+
+
+@frappe.whitelist(methods=["POST"])
+def request_late_submission(timesheet):
+	from opero.events.timesheet import request_late_submission
+
+	return request_late_submission(timesheet)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- When a timesheet is refused as past its cutoff, the message offers Ask the accountant. It posts a comment on the timesheet asking everyone with the Time Allocation Manager role to submit it, with the timesheet's project manager in CC, notifies them through the @mentions, and scrolls to the comment. Asking again for the same months points to the earlier comment
+
 ### Fixed
 
 - The timesheet cutoff (the 3rd of the next month) is checked when a timesheet is submitted. Before, it was checked only on approval, which only project managers do, and they were exempt, so late timesheets were never stopped. After the cutoff only the accountant (the Time Allocation Manager role) can submit a timesheet for that month, and the message says to ask the accountant. A timesheet submitted on time can still be approved after the cutoff; changing its entries for a month past the cutoff while it waits for approval also needs the accountant
