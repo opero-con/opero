@@ -1,6 +1,6 @@
 # ADR-0018: Hours budgets are baselined, revised by approval, and enforced at every level
 
-- **Status:** Accepted; phase 1 applied
+- **Status:** Accepted; phase 1 applied; the Move hours action superseded by [ADR-0021](0021-hours-planning-on-the-task-grid.md)
 - **Date:** 2026-12-05
 - **Affects:** Project, Task, Task Allocation, Timesheet
 - **Supersedes:** in [ADR-0006](0006-task-hours-budget.md), allocations that cause or grow an overrun submitting with a warning, and budgets edited freely on the Task

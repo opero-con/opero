@@ -1,6 +1,6 @@
 # Timesheet Project selection follows personnel allocations
 
-- **Status:** Accepted
+- **Status:** Accepted; "submitted" as the eligibility test superseded by [ADR-0021](0021-hours-planning-on-the-task-grid.md)
 
 The main Timesheet Project is compulsory. Selecting Personnel restricts the Project picker to projects with a positive submitted Task Allocation for that employee in any month. The Task's current Project determines membership; the allocation's cached Project field is not authoritative. Project read permissions and an existing customer filter still apply. Without Personnel the picker has no choices.
 

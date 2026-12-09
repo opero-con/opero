@@ -1,6 +1,6 @@
 # ADR-0006: The Task's Hours Budget caps each person's allocations
 
-- **Status:** Accepted; warn-only overruns and freely edited budgets superseded by [ADR-0018](0018-hours-budgets.md)
+- **Status:** Accepted; warn-only overruns and freely edited budgets superseded by [ADR-0018](0018-hours-budgets.md); stored Committed and Overrun, recalculated on submit, superseded by [ADR-0021](0021-hours-planning-on-the-task-grid.md)
 - **Date:** 2026-09-29
 - **Affects:** Task, Task Allocation
 - **Supersedes:** removing the Task's Time Allocation table in [ADR-0005](0005-task-allocation.md)
