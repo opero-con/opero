@@ -30,3 +30,4 @@ that the commit message already explains.
 | [0018](0018-hours-budgets.md) | Hours budgets are baselined, revised by approval, and enforced at every level | Accepted; phase 1 applied |
 | [0019](0019-project-rate-factors.md) | The project owns its rate factor, and costing is a project setting | Accepted; rows without a rate factor superseded by ADR-0020 |
 | [0020](0020-rate-factor-on-every-time-log.md) | Every time log has its project's rate factor; Track costs only decides the warning | Accepted |
+| [0021](0021-hours-planning-on-the-task-grid.md) | Hours are planned on the Task grid, and monthly allocations are edited in place | Accepted |
