@@ -16,7 +16,7 @@ that the commit message already explains.
 | [0003](0003-standalone-website-partners.md) | Publish website partners as standalone records | Accepted |
 | [0004](0004-publish-checkbox-and-statuses.md) | Publish checkbox and five website statuses | Accepted; batch-only Deploy superseded by ADR-0007 |
 | [0005](0005-task-allocation.md) | Task Allocation is the monthly allocation record | Accepted; Time Allocation removal superseded by ADR-0006; submittable allocations superseded by ADR-0021 |
-| [0006](0006-task-hours-budget.md) | The Task's Hours Budget caps each person's allocations | Accepted; warn-only overruns and freely edited budgets superseded by ADR-0018 |
+| [0006](0006-task-hours-budget.md) | The Task's Hours Budget caps each person's allocations | Accepted; warn-only overruns and freely edited budgets superseded by ADR-0018; stored Committed and Overrun superseded by ADR-0021 |
 | [0007](0007-per-record-deploy.md) | Deploy one record at a time | Accepted |
 | [0008](0008-deploy-center-selection.md) | Deploy Center deploys only the selected changes | Accepted |
 | [0009](0009-publication-ids.md) | Publication IDs are independent of slugs | Accepted |

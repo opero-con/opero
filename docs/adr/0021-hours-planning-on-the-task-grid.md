@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Affects:** Project, Task, Task Allocation, Task Time Allocation, Consultant Task, Timesheet, allocation reports
-- **Supersedes:** in [ADR-0005](0005-task-allocation.md), submittable allocations and top-up records; in [ADR-0011](0011-timesheet-project-allocation.md), "submitted" as the eligibility test; in [ADR-0018](0018-hours-budgets.md), the separate Move hours action
+- **Supersedes:** in [ADR-0005](0005-task-allocation.md), submittable allocations and top-up records; in [ADR-0006](0006-task-hours-budget.md), Committed and Overrun stored and recalculated on submit; in [ADR-0011](0011-timesheet-project-allocation.md), "submitted" as the eligibility test; in [ADR-0018](0018-hours-budgets.md), the separate Move hours action
 
 ## Context
 
