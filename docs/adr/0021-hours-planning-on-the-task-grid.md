@@ -7,7 +7,7 @@
 
 ## Context
 
-Hours are entered in two places. The project manager sets each person's budget on the Task's Time Budget grid, then creates one submittable Task Allocation per person, task and month. Nobody approves allocations: the PM plans them, and submitting is only a second click. Since the migration that created most allocations, few have been entered by hand, almost none have been amended, and drafts pile up for months that already have a submitted allocation. People change a month by adding a draft or a top-up record rather than cancelling and amending.
+Hours are entered in two places. The project manager sets each person's budget on the Task's Time Budget grid, then creates one submittable Task Allocation per person, task and month. Nobody approves allocations: the PM plans them, and submitting is only a second click. Changing a month means cancelling and amending a submitted record, so people add a draft or a top-up record instead, and drafts are left behind for months that already have a submitted allocation.
 
 The names do not say what the records are. Task Time Allocation is the person's task budget; Task Allocation is the monthly plan; its `committed` field means allocated. Project Time Allocation has no records, and Task Time Distribution is frozen legacy data that ADR-0005 planned to remove.
 
@@ -27,7 +27,7 @@ Consultant Task is a work order for consultants paid days × rate on completion.
 
 - The Task's people × months grid is the only place hours are planned. Typing in a cell creates or updates that month's allocation; Deliverables are edited from the cell. Values are typed and shown in the Project's Budget Unit and stored in hours. Names say "Time", not "Hours", because every budget and allocation can be viewed in hours or days.
 - Monthly Time Allocation is not submittable. There is one record per task, person and month, edited in place; version history records each change. Moving hours between months is editing two cells, so ADR-0018's Move hours action is not built.
-- Every save is checked on the server: months within the task budget, task budgets within the project budget, and no month below the hours already submitted on timesheets. A check refuses only an increase, as in ADR-0018.
+- Every save is checked on the server: months within the task budget, task budgets within the project budget, and no month below the hours already submitted on timesheets. The budget checks refuse only an increase, as in ADR-0018; the timesheet floor is the one check that refuses a decrease.
 - A month is locked once the timesheet submission cutoff for it has passed.
 - Budget Revision remains the approved way to raise a budget (ADR-0018). Monthly planning needs no approval.
 - A timesheet project is eligible when the person has a positive Monthly Time Allocation on it in any month.
