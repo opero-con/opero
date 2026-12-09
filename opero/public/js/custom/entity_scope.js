@@ -34,6 +34,7 @@ opero.entity.LINK_FILTERS = {
 	],
 	"Expense Claim": [{ table: "expenses", field: "project", by: "company" }],
 	"Project Budget": [{ table: "budget_items", field: "account", by: "company" }],
+	"Consultant Task Order": [{ field: "task", by: "project" }],
 };
 
 opero.entity.lock_company = function (frm, scope) {

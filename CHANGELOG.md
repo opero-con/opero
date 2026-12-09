@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A Consultant Task Order can name the Task it delivers, picked from the order's project, and the Task lists its orders under Connections
+
 ### Changed
 
 - Consultant Task is renamed Consultant Task Order, the work order for consultants paid days × rate. Existing orders keep their names, workflow and approval queue
