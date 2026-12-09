@@ -3,6 +3,6 @@ from frappe.model.document import Document
 from opero import entity
 
 
-class ConsultantTask(Document):
+class ConsultantTaskOrder(Document):
 	def autoname(self):
 		self.name = entity.entity_series_name(self, "CT-.YY..MM.-.####")

@@ -88,8 +88,8 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
-   "label": "Consultant Task",
-   "link_to": "Consultant Task",
+   "label": "Consultant Task Order",
+   "link_to": "Consultant Task Order",
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
@@ -317,7 +317,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-09 12:10:00.000000",
+ "modified": "2026-12-09 12:20:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Opero",

@@ -21,7 +21,7 @@ PM_COPIES = {
 		"project",
 		{"project_manager": "custom_pm_name", "pm_email": "custom_pm_email"},
 	),
-	"Consultant Task": (
+	"Consultant Task Order": (
 		"project",
 		{
 			"project_manager": "custom_project_manager",

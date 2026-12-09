@@ -18,7 +18,7 @@ opero.entity.SCOPED = {
 	"Activity Type": { project: "custom_project", company: "custom_company" },
 	"Budget Line": { project: "project", company: "company" },
 	"Cash Advance-Reimbursable Form": { project: "project", company: "company" },
-	"Consultant Task": { project: "project", company: "company" },
+	"Consultant Task Order": { project: "project", company: "company" },
 	"Project Budget": { project: "project", company: "company" },
 	"Monthly Time Allocation": { project: "project", company: "company" },
 };
