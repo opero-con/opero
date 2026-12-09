@@ -20,9 +20,7 @@ opero.entity.SCOPED = {
 	"Cash Advance-Reimbursable Form": { project: "project", company: "company" },
 	"Consultant Task": { project: "project", company: "company" },
 	"Project Budget": { project: "project", company: "company" },
-	"Project Time Allocation": { project: "project", company: "company" },
 	"Task Allocation": { project: "project", company: "company" },
-	"Task Time Distribution": { project: "project", company: "company" },
 };
 
 // Link fields that must not reach outside the document's entity.
@@ -36,10 +34,6 @@ opero.entity.LINK_FILTERS = {
 	],
 	"Expense Claim": [{ table: "expenses", field: "project", by: "company" }],
 	"Project Budget": [{ table: "budget_items", field: "account", by: "company" }],
-	"Project Time Allocation": [
-		{ table: "time_allocation_detail", field: "project_task", by: "project" },
-	],
-	"Task Time Distribution": [{ field: "project_task", by: "project" }],
 };
 
 opero.entity.lock_company = function (frm, scope) {

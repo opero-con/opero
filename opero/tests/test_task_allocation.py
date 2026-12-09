@@ -1,4 +1,4 @@
-"""Task Allocation submission, derived totals, capacity, the Task grid, and the Task Time Distribution copy."""
+"""Task Allocation submission, derived totals, capacity, and the Task grid."""
 
 from datetime import date
 from unittest.mock import patch
@@ -10,7 +10,6 @@ from frappe.utils import flt
 from opero.events import task as task_events
 from opero.events.project import get_budget_unit
 from opero.opero.doctype.task_allocation import task_allocation
-from opero.patches.v0_4 import copy_task_time_distribution_to_task_allocation as copy_patch
 from opero.patches.v0_4 import set_task_budgets_from_allocations as budget_patch
 
 
@@ -589,77 +588,3 @@ class TestTaskAllocation(FrappeTestCase):
 			task_allocation.get_capacity_issue(self.employee, date(2027, 2, 1)),
 			{"reason": "holiday_list_out_of_range", "holiday_list": holidays},
 		)
-
-
-COPY_TASKS = {
-	"T1": frappe._dict(
-		exp_start_date=date(2025, 1, 14), exp_end_date=date(2025, 6, 30), project_start_date=None
-	),
-	"T2": frappe._dict(exp_start_date=None, exp_end_date=None, project_start_date=date(2026, 4, 1)),
-}
-
-
-class TestTaskTimeDistributionCopy(FrappeTestCase):
-	def _row(self, task, month, hours, deliverables="", employee="E1"):
-		return frappe._dict(
-			task=task, employee=employee, month=month, hours=hours, deliverables=deliverables, row_name="r"
-		)
-
-	def test_monthly_rows_win_and_are_merged(self):
-		allocations = copy_patch.build_allocations(
-			[
-				self._row("T1", "Jan 2025", 3),
-				self._row("T1", "January", 2, "kickoff"),
-				self._row("T1", "Sept 2025", 1),
-				self._row("T1", "Feb 2025", 0),
-			],
-			[frappe._dict(task="T1", employee="E1", hours=100)],
-			COPY_TASKS,
-		)
-		self.assertEqual(
-			{key: entry["hours"] for key, entry in allocations.items()},
-			{("T1", "E1", date(2025, 1, 1)): 5, ("T1", "E1", date(2025, 9, 1)): 1},
-		)
-		self.assertEqual(allocations[("T1", "E1", date(2025, 1, 1))]["deliverables"], ["kickoff"])
-
-	def test_totals_without_months_land_in_the_end_month(self):
-		allocations = copy_patch.build_allocations(
-			[self._row("T1", "Feb 2025", 0)], [frappe._dict(task="T1", employee="E2", hours=40)], COPY_TASKS
-		)
-		self.assertEqual(allocations[("T1", "E2", date(2025, 6, 1))]["hours"], 40)
-
-	def test_blank_month_on_undated_task_uses_project_start(self):
-		allocations = copy_patch.build_allocations([self._row("T2", None, 21)], [], COPY_TASKS)
-		self.assertEqual(list(allocations), [("T2", "E1", date(2026, 4, 1))])
-
-	def test_task_connection_moves_from_task_time_distribution(self):
-		frappe.db.delete(
-			"DocType Link",
-			{"parent": "Task", "link_doctype": ["in", ["Task Allocation", "Task Time Distribution"]]},
-		)
-		legacy = frappe.get_doc(
-			{
-				"doctype": "DocType Link",
-				"parent": "Task",
-				"parenttype": "Customize Form",
-				"parentfield": "links",
-				"group": "Links",
-				"custom": 1,
-				"link_doctype": "Task Time Distribution",
-				"link_fieldname": "project_task",
-			}
-		)
-		legacy.db_insert()
-		copy_patch.link_task_to_allocations()
-		self.assertEqual(
-			frappe.db.get_value("DocType Link", legacy.name, ["link_doctype", "link_fieldname"]),
-			("Task Allocation", "task"),
-		)
-		copy_patch.link_task_to_allocations()
-		self.assertEqual(
-			frappe.db.count("DocType Link", {"parent": "Task", "link_doctype": "Task Allocation"}), 1
-		)
-
-	def test_unreadable_month_fails(self):
-		with self.assertRaises(frappe.ValidationError):
-			copy_patch.build_allocations([self._row("T1", "Q3", 5)], [], COPY_TASKS)
