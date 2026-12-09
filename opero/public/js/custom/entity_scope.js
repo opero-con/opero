@@ -20,7 +20,7 @@ opero.entity.SCOPED = {
 	"Cash Advance-Reimbursable Form": { project: "project", company: "company" },
 	"Consultant Task": { project: "project", company: "company" },
 	"Project Budget": { project: "project", company: "company" },
-	"Task Allocation": { project: "project", company: "company" },
+	"Monthly Time Allocation": { project: "project", company: "company" },
 };
 
 // Link fields that must not reach outside the document's entity.

@@ -10,14 +10,16 @@ import frappe
 
 from opero.patches.v0_2.import_fc_site_config import DATA_DIR, _upsert
 
+# Monthly Time Allocation is the later name, which report.json uses once that rename has run.
+ALLOCATION_DOCTYPES = ("Task Allocation", "Monthly Time Allocation")
 LEGACY_TABLES = ("tabTask Time Distribution", "tabTask Time Allocation")
 
 
 def execute():
 	reports = json.loads((DATA_DIR / "report.json").read_text())
 	for report in reports:
-		if report.get("ref_doctype") == "Task Allocation" or "`tabTask Allocation`" in (
-			report.get("query") or ""
+		if report.get("ref_doctype") in ALLOCATION_DOCTYPES or any(
+			f"`tab{doctype}`" in (report.get("query") or "") for doctype in ALLOCATION_DOCTYPES
 		):
 			_upsert(report)
 

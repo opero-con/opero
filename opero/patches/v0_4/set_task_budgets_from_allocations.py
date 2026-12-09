@@ -12,7 +12,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import flt
 
-from opero.opero.doctype.task_allocation.task_allocation import (
+from opero.opero.doctype.monthly_time_allocation.monthly_time_allocation import (
 	HOURS_TOLERANCE,
 	get_budget,
 	get_overrun,
@@ -26,7 +26,7 @@ def execute():
 	show_hours_budget()
 	merge_duplicate_budget_rows()
 	pairs = frappe.get_all(
-		"Task Allocation",
+		"Monthly Time Allocation",
 		filters={"docstatus": 1},
 		fields=["task", "employee", {"SUM": "hours", "as": "hours"}],
 		group_by="task, employee",

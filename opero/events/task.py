@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import flt, get_datetime, getdate
 
 from opero import entity
-from opero.opero.doctype.task_allocation.task_allocation import (
+from opero.opero.doctype.monthly_time_allocation.monthly_time_allocation import (
 	get_budget_usage,
 	get_overrun,
 	update_project_allocated_hours,
@@ -91,12 +91,12 @@ def _update_budget_usage(doc):
 
 
 def _move_allocations_with_task(doc):
-	"""Keep Task Allocation's project and company on the task's current project."""
+	"""Keep Monthly Time Allocation's project and company on the task's current project."""
 	before = doc.get_doc_before_save()
 	if not before or before.project == doc.project:
 		return
 	frappe.db.sql(
-		"UPDATE `tabTask Allocation` SET project = %s, company = %s WHERE task = %s",
+		"UPDATE `tabMonthly Time Allocation` SET project = %s, company = %s WHERE task = %s",
 		(doc.project, entity.get_project_company(doc.project), doc.name),
 	)
 	for project in {before.project, doc.project} - {None, ""}:

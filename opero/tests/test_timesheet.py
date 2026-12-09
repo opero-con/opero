@@ -9,7 +9,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from opero import zoho_books
 from opero.events import timesheet
-from opero.opero.doctype.task_allocation import task_allocation
+from opero.opero.doctype.monthly_time_allocation import monthly_time_allocation
 from opero.opero.report.dynamic_timesheet.dynamic_timesheet import execute as dynamic_report
 from opero.opero.report.used_hrs_summary.used_hrs_summary import execute as used_report
 
@@ -81,13 +81,13 @@ class TestTimesheetBalances(FrappeTestCase):
 		self.task = self._record("Task", subject="Timesheet regression", project=self.project)
 		for month, hours in (("2026-01-01", 10), ("2026-02-01", 20), ("2025-01-01", 30)):
 			self._record(
-				"Task Allocation",
+				"Monthly Time Allocation",
 				task=self.task,
 				project=self.project,
 				employee=self.employee,
 				hours=hours,
 				docstatus=1,
-				**task_allocation.get_month_fields(month),
+				**monthly_time_allocation.get_month_fields(month),
 			)
 
 	def _record(self, doctype, **values):

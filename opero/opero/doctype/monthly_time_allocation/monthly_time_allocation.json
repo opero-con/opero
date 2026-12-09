@@ -142,7 +142,7 @@
    "fieldname": "amended_from",
    "label": "Amended From",
    "fieldtype": "Link",
-   "options": "Task Allocation",
+   "options": "Monthly Time Allocation",
    "read_only": 1,
    "no_copy": 1,
    "print_hide": 1,
@@ -150,10 +150,10 @@
   }
  ],
  "links": [],
- "modified": "2026-09-29 17:00:00.000000",
+ "modified": "2026-12-09 12:10:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
- "name": "Task Allocation",
+ "name": "Monthly Time Allocation",
  "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [

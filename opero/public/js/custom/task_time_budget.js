@@ -290,7 +290,7 @@ opero.task_allocation.bind_table = function (frm, $wrapper) {
 		const [year, month] = this.dataset.month.split("-");
 		values.year = year;
 		values.month = opero.task_allocation.MONTHS[Number(month) - 1];
-		frappe.new_doc("Task Allocation", values);
+		frappe.new_doc("Monthly Time Allocation", values);
 	});
 	$wrapper.find(".opero-add-person").on("click", () => opero.task_allocation.add_person(frm));
 	$wrapper.find(".opero-row-actions").each(function () {
