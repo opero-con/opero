@@ -250,7 +250,7 @@ class TestTimesheetBalances(FrappeTestCase):
 			with (
 				patch.object(timesheet, "nowdate", return_value="2026-02-04"),
 				patch.object(frappe, "get_roles", return_value=[role]),
-				self.assertRaisesRegex(frappe.ValidationError, "Ask the accountant to submit it"),
+				self.assertRaisesRegex(frappe.ValidationError, "Ask accountants to submit it"),
 			):
 				timesheet._validate_cutoff_on_submit(self._submit("Draft"))
 
@@ -261,7 +261,7 @@ class TestTimesheetBalances(FrappeTestCase):
 		):
 			doc = self._submit("Draft")
 			doc.workflow_state = "Submitted"
-			with self.assertRaisesRegex(frappe.ValidationError, "Ask the accountant to submit it"):
+			with self.assertRaisesRegex(frappe.ValidationError, "Ask accountants to submit it"):
 				timesheet.validate_timesheet(doc)
 			doc = self._submit("Draft")
 			doc.workflow_state = "Draft"
@@ -299,7 +299,7 @@ class TestTimesheetBalances(FrappeTestCase):
 			with (
 				patch.object(timesheet, "nowdate", return_value="2026-02-04"),
 				patch.object(frappe, "get_roles", return_value=["Projects Manager"]),
-				self.assertRaisesRegex(frappe.ValidationError, "Ask the accountant to submit it"),
+				self.assertRaisesRegex(frappe.ValidationError, "Ask accountants to submit it"),
 			):
 				timesheet._validate_cutoff_on_submit(doc)
 
@@ -337,7 +337,11 @@ class TestTimesheetBalances(FrappeTestCase):
 			timesheet._validate_submission_cutoff(self._draft([2], date="2026-01-15", name=name))
 		message = frappe.get_message_log()[-1]["message"]
 		self.assertIn(f'<a href="#opero-ask-late-submission={name}"', message)
-		self.assertIn(">Ask the accountant to submit it</a>", message)
+		self.assertIn(
+			"Timesheet entries for <b>Jan 2026</b> were due by <b>Feb 3, 2026</b>. <a href=", message
+		)
+		self.assertIn(">Ask accountants to submit it</a>.", message)
+		self.assertEqual(frappe.get_message_log()[-1]["title"], "Submissions cutoff")
 
 	def _ask(self, name):
 		with (
@@ -359,9 +363,7 @@ class TestTimesheetBalances(FrappeTestCase):
 		self.assertEqual(asked, ["acc@example.com", "pm@example.com"])
 		request, cc = content.split("<p><br></p>")
 		self.assertIn('class="mention" data-id="acc@example.com"', request)
-		self.assertIn(
-			"Please submit this timesheet for January 2026, after its cutoff on 03 Feb 2026.", request
-		)
+		self.assertIn("Please submit this timesheet for Jan 2026, after its cutoff on Feb 3, 2026.", request)
 		self.assertIn("<p>CC ", cc)
 		self.assertIn('class="mention" data-id="pm@example.com"', cc)
 

@@ -300,6 +300,11 @@ def get_late_entries(doc):
 	)
 
 
+def format_cutoff(date):
+	"""A cutoff date as "Dec 3, 2026"."""
+	return f"{date:%b} {date.day}, {date.year}"
+
+
 def _validate_submission_cutoff(doc):
 	if CUTOFF_BYPASS_ROLE in frappe.get_roles():
 		return
@@ -307,16 +312,16 @@ def _validate_submission_cutoff(doc):
 	if not late:
 		return
 	month_start, cutoff = late[0]
-	ask = _("Ask the accountant to submit it")
+	ask = _("Ask accountants to submit it")
 	if doc.get("name") and frappe.db.exists("Timesheet", doc.name):
 		# Messages keep links but not buttons; ask_accountant.js handles the link's fragment.
 		ask = f'<a href="#{ASK_ACCOUNTANT_LINK}={quote(doc.name)}">{ask}</a>'
 	frappe.throw(
 		_("Timesheet entries for {0} were due by {1}.").format(
-			f"<b>{month_start.strftime('%B %Y')}</b>", f"<b>{cutoff.strftime('%d %b %Y')}</b>"
+			f"<b>{month_start:%b %Y}</b>", f"<b>{format_cutoff(cutoff)}</b>"
 		)
 		+ f" {ask}.",
-		title=_("Submission cutoff passed"),
+		title=_("Submissions cutoff"),
 	)
 
 
@@ -345,9 +350,9 @@ def request_late_submission(name):
 		frappe.throw(_("No one else can submit this timesheet; you can submit it yourself."))
 	pm = doc.get("custom_pm_email")
 	cc = [pm] if pm and pm != frappe.session.user and pm not in to else []
-	months = ", ".join(month.strftime("%B %Y") for month, _cutoff in late)
+	months = ", ".join(f"{month:%b %Y}" for month, _cutoff in late)
 	request = _("Please submit this timesheet for {0}, after its cutoff on {1}.").format(
-		months, late[-1][1].strftime("%d %b %Y")
+		months, format_cutoff(late[-1][1])
 	)
 	asked = [frappe.utils.get_fullname(user) for user in to + cc]
 	existing = frappe.db.get_value(
