@@ -191,3 +191,4 @@ opero.patches.v0_4.remove_legacy_time_allocation_doctypes
 opero.patches.v0_4.show_consultant_task_orders_on_task
 opero.patches.v0_4.point_report_links_at_ttd_summary
 opero.patches.v0_4.edit_monthly_time_allocations_in_place
+opero.patches.v0_4.hide_timesheet_title
