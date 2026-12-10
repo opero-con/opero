@@ -221,11 +221,36 @@ test("allocation summary uses concise labels", async () => {
 	assert.equal(dashboardSections.length, 2);
 	assert.match(dashboardSections[0][0], /Loading allocations/);
 	const [html, title] = dashboardSections.at(-1);
-	assert.equal(title, "Allocations");
-	for (const heading of ["Task / Month", "Allocated", "Submitted", "This sheet", "Remaining"]) {
+	assert.equal(title, "Monthly allocation");
+	for (const heading of ["Task", "Month", "Allocated", "Approved", "This sheet", "Left"]) {
 		assert.match(html, new RegExp(`<th>${heading}</th>`));
 	}
-	assert.doesNotMatch(html, /Remaining after this timesheet|This timesheet/);
+	assert.match(html, /<td>Design<\/td><td>Sep 2026<\/td>/);
+	assert.match(html, /<td>10 h<\/td><td>3 h<\/td><td>2 h<\/td><td>5 h<\/td>/);
+	assert.doesNotMatch(html, /Submitted|Remaining/);
+});
+
+test("allocation summary shows an overrun as hours over", async () => {
+	const { handlers, frm, dashboardSections } = loadForm([
+		{
+			task: "TASK-1",
+			task_name: "Design",
+			month: "Sep 2026",
+			allocated: 4,
+			submitted: 3,
+			current: 3,
+			remaining: -2,
+		},
+	]);
+	Object.assign(frm.doc, { employee: "EMP-1", parent_project: "PROJ-1" });
+	const handler = handlers.find(
+		({ doctype, events }) =>
+			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
+	);
+
+	await handler.events.refresh(frm);
+
+	assert.match(dashboardSections.at(-1)[0], /<td class="text-danger">2 h over<\/td>/);
 });
 
 test("allocation summary is available on submitted sheets without a parent project", async () => {
