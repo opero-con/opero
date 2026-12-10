@@ -1,4 +1,4 @@
-"""Apply the Task, From Time and Hrs defaults to existing users once."""
+"""Apply the Task, From Time and Hours defaults to existing users once."""
 
 import json
 

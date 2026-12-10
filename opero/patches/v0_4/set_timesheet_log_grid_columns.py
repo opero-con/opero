@@ -1,4 +1,4 @@
-"""Show only Task, From Time and Hrs in the Timesheet time-log grid."""
+"""Show only Task, From Time and Hours in the Timesheet time-log grid."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-GRID_COLUMNS = {"task": 5, "from_time": 4, "hours": 1}
+GRID_COLUMNS = {"task": 7, "from_time": 3, "hours": 1}
 
 
 def execute():
