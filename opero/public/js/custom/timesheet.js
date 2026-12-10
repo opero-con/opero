@@ -16,6 +16,7 @@ frappe.ui.form.on("Timesheet", {
 		frm.toggle_display("user", false);
 		frm.toggle_display("sales_invoice", false);
 		frm.toggle_display("salary_slip", false);
+		frm.toggle_display("total_hours", false);
 		frm.dashboard.links_area.hide();
 	},
 });
@@ -385,17 +386,29 @@ async function show_day_total(frm) {
 		.find((row) => row.from_time)
 		?.from_time?.slice(0, 10);
 	const total = round_hours(frm.doc.total_hours);
-	let text = String(total);
+	let text = __("Total {0} h", [total]);
 	if (work_date && frm.doc.employee) {
 		const other_hours = await get_other_hours_on_date(frm, work_date);
 		const day = moment(work_date).format("ddd D MMM");
 		text = other_hours
-			? __("{0} of {1} hours on {2}", [total, round_hours(total + other_hours), day])
-			: __("{0} hours on {1}", [total, day]);
+			? __("Total {0} of {1} h · {2}", [total, round_hours(total + other_hours), day])
+			: __("Total {0} h · {1}", [total, day]);
 		if (total !== round_hours(frm.doc.total_hours)) return;
 	}
-	const display = frm.get_field("total_hours")?.disp_area;
+	const display = day_total_area(frm);
 	if (display) display.textContent = text;
+}
+
+// The total sits on the Add row line of the Time Logs table, or under the table when it has no footer.
+function day_total_area(frm) {
+	const wrapper = frm.fields_dict.time_logs?.grid?.wrapper;
+	const footer = wrapper?.find(".grid-footer");
+	if (!footer?.length) return null;
+	let area = wrapper.find(".opero-day-total");
+	if (!area.length) area = $('<div class="opero-day-total">');
+	if (footer.hasClass("hidden")) area.insertAfter(footer);
+	else area.prependTo(footer.find(".grid-bulk-actions"));
+	return area.get(0);
 }
 
 frappe.ui.form.on("Timesheet", {

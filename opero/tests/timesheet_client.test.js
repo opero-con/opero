@@ -92,6 +92,7 @@ function loadForm(
 			else hiddenFields.add(fieldname);
 		},
 		get_field: (fieldname) => ({ disp_area: (displays[fieldname] ??= { textContent: "" }) }),
+		fields_dict: { time_logs: { grid: { wrapper: { find: gridFooter(displays) } } } },
 		set_query() {},
 		refresh_field() {},
 		dirty() {},
@@ -112,6 +113,17 @@ function loadForm(
 	};
 }
 
+function gridFooter(displays) {
+	const area = {
+		length: 1,
+		get: () => (displays.day_total ??= { textContent: "" }),
+		insertAfter: () => area,
+		prependTo: () => area,
+	};
+	const footer = { length: 1, hasClass: () => false, find: () => ({}) };
+	return (selector) => (selector === ".grid-footer" ? footer : area);
+}
+
 test("Timesheet hides report-only and unused fields on the form", async () => {
 	const { handlers, frm, hiddenFields, linksAreaHidden } = loadForm();
 	for (const { doctype, events } of handlers)
@@ -124,6 +136,7 @@ test("Timesheet hides report-only and unused fields on the form", async () => {
 	assert.equal(hiddenFields.has("user"), true);
 	assert.equal(hiddenFields.has("sales_invoice"), true);
 	assert.equal(hiddenFields.has("salary_slip"), true);
+	assert.equal(hiddenFields.has("total_hours"), true);
 	assert.equal(linksAreaHidden(), true);
 });
 
@@ -466,7 +479,7 @@ async function dayTotal(otherHours, doc) {
 		({ doctype, events }) => doctype === "Timesheet" && events.total_hours
 	);
 	await handler.events.total_hours(frm);
-	return displays.total_hours.textContent;
+	return displays.day_total.textContent;
 }
 
 const workedOn3Dec = {
@@ -476,13 +489,16 @@ const workedOn3Dec = {
 };
 
 test("day total compares this sheet with all hours logged that day", async () => {
-	assert.equal(await dayTotal(2, workedOn3Dec), "5 of 7 hours on Thu 3 Dec");
+	assert.equal(await dayTotal(2, workedOn3Dec), "Total 5 of 7 h · Thu 3 Dec");
 });
 
 test("day total names only the date when this is the day's only sheet", async () => {
-	assert.equal(await dayTotal(0, workedOn3Dec), "5 hours on Thu 3 Dec");
+	assert.equal(await dayTotal(0, workedOn3Dec), "Total 5 h · Thu 3 Dec");
 });
 
 test("day total shows the bare hours before a work date is picked", async () => {
-	assert.equal(await dayTotal(2, { employee: "EMP-1", total_hours: 5, time_logs: [] }), "5");
+	assert.equal(
+		await dayTotal(2, { employee: "EMP-1", total_hours: 5, time_logs: [] }),
+		"Total 5 h"
+	);
 });
