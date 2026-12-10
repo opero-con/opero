@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The Timesheet Title field is hidden again on the form and removed from the list columns. ERPNext stopped filling it, so it showed as an empty box and a blank column; the employee's name (Personnel) remains the timesheet's title
+
 ## 0.3.18 — 2026-12-10
 
 ### Added
