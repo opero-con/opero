@@ -168,7 +168,7 @@ function allocation_snapshot(frm) {
 function show_allocation_section(frm, body) {
 	frm.dashboard.parent.find(".opero-allocation").remove();
 	frm.dashboard.show();
-	frm.dashboard.add_section(body, __("Allocations"), "custom opero-allocation");
+	frm.dashboard.add_section(body, __("Monthly allocation"), "custom opero-allocation");
 }
 
 function allocation_message(message, css_class = "text-muted") {
@@ -226,18 +226,29 @@ const refresh_allocation_balances = frappe.utils.debounce(async (frm) => {
 	show_allocation_section(
 		frm,
 		`<div class="table-responsive"><table class="table table-bordered"><thead><tr>
-        <th>${__("Task / Month")}</th><th>${__("Allocated")}</th><th>${__("Submitted")}</th>
-        <th>${__("This sheet")}</th><th>${__("Remaining")}</th></tr></thead><tbody>
-        ${balances
-			.map(
-				(row) => `<tr><td>${escape(row.task_name || row.task)} / ${escape(row.month)}</td>
-        <td>${row.allocated}</td><td>${row.submitted}</td><td>${row.current}</td>
-        <td class="${row.remaining < 0 ? "text-danger" : ""}">${row.remaining}</td></tr>`
-			)
-			.join("")}
+        <th>${__("Task")}</th><th>${__("Month")}</th><th>${__("Allocated")}</th>
+        <th>${__("Approved")}</th><th>${__("This sheet")}</th><th>${__("Left")}</th>
+        </tr></thead><tbody>
+        ${balances.map((row) => allocation_row(row, escape)).join("")}
 		</tbody></table></div>`
 	);
 }, 300);
+
+function allocation_row(row, escape) {
+	const cells = [row.allocated, row.submitted, row.current].map(
+		(hours) => `<td>${format_hours(hours)}</td>`
+	);
+	return `<tr><td>${escape(row.task_name || row.task)}</td><td>${escape(row.month)}</td>
+        ${cells.join("")}${allocation_left_cell(row.remaining)}</tr>`;
+}
+
+const format_hours = (hours) => __("{0} h", [round_hours(hours)]);
+
+function allocation_left_cell(remaining) {
+	const left = round_hours(remaining);
+	if (left >= 0) return `<td>${format_hours(left)}</td>`;
+	return `<td class="text-danger">${__("{0} over", [format_hours(-left)])}</td>`;
+}
 
 frappe.ui.form.on("Timesheet", {
 	refresh: refresh_allocation_balances,

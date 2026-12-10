@@ -5,6 +5,7 @@
 ### Changed
 
 - The timesheet total sits beside Add row under the Time Logs table, as "Total 4 of 9 h · Wed 18 Nov", instead of on a row of its own; on submitted timesheets it shows under the table. The table's label is shortened to "Hours as decimals: 1.5 = 1 h 30 min"
+- The timesheet's Monthly allocation table (was Allocations) shows Task and Month in separate columns, renames Submitted to Approved (it counts only approved timesheets) and Remaining to Left, and gives each figure its unit ("15 h"); an overrun reads "2 h over" in red
 
 ### Fixed
 
