@@ -6,6 +6,7 @@
 
 - The timesheet total sits beside Add row under the Time Logs table, as "Total 4 of 9 h · Wed 18 Nov", instead of on a row of its own; on submitted timesheets it shows under the table. The table's label is shortened to "Hours as decimals: 1.5 = 1 h 30 min"
 - The timesheet's Monthly allocation table (was Allocations) shows Task and Month in separate columns, renames Submitted to Approved (it counts only approved timesheets) and Remaining to Left, and gives each figure its unit ("15 h"); an overrun reads "2 h over" in red
+- The timesheet Time Logs table gives Task the spare width. On narrow screens From Time and Hours (now headed Hours instead of Hrs) shrink to their content first, then Task shrinks and long task names end in …, instead of the table scrolling sideways. Saved column widths are reset once so everyone gets the new layout
 - The cutoff message is titled Submissions cutoff and reads, for example, "Timesheet entries for Nov 2026 were due by Dec 3, 2026. Ask accountants to submit it." The request comment uses the same dates: "Please submit this timesheet for Nov 2026, after its cutoff on Dec 3, 2026."
 
 ### Fixed

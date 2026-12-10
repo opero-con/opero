@@ -32,7 +32,8 @@ class TestTimesheetBalances(FrappeTestCase):
 		meta = frappe.get_meta("Timesheet Detail")
 		visible = [field for field in meta.fields if field.in_list_view]
 		self.assertEqual([field.fieldname for field in visible], ["task", "from_time", "hours"])
-		self.assertEqual([field.columns for field in visible], [5, 4, 1])
+		self.assertEqual([field.columns for field in visible], [7, 3, 1])
+		self.assertEqual(meta.get_field("hours").label, "Hours")
 
 	def test_task_name_is_available_to_report_view(self):
 		field = frappe.get_meta("Timesheet Detail").get_field("custom_project_task")

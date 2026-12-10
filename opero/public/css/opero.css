@@ -173,3 +173,26 @@
   text-align: right;
   font-size: var(--text-sm);
 }
+
+/* Timesheet time logs: Task takes the spare width. On narrow screens From Time and Hours shrink
+   first, down to their content; Task shrinks last and only then truncates. Frappe sets column
+   widths inline, so these need !important. */
+.frappe-control[data-fieldname="time_logs"] .data-row {
+  max-width: 100%;
+}
+.frappe-control[data-fieldname="time_logs"] .grid-static-col[data-fieldname="task"] {
+  flex: 1 1 120px !important;
+  width: auto !important;
+  min-width: 0;
+  overflow: hidden;
+}
+.frappe-control[data-fieldname="time_logs"] .grid-static-col[data-fieldname="from_time"] {
+  flex: 0 10 150px !important;
+  width: auto !important;
+  min-width: 134px;
+}
+.frappe-control[data-fieldname="time_logs"] .grid-static-col[data-fieldname="hours"] {
+  flex: 0 10 80px !important;
+  width: auto !important;
+  min-width: 64px;
+}
