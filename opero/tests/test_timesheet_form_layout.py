@@ -15,6 +15,11 @@ class TestTimesheetFormLayout(FrappeTestCase):
 		self.assertLess(fieldnames.index("total_hours"), end)
 		self.assertNotIn("Tab Break", [field.fieldtype for field in fields[start:end]])
 
+	def test_hours_help_is_short(self):
+		self.assertEqual(
+			frappe.get_meta("Timesheet").get_field("time_logs").label, "Hours as decimals: 1.5 = 1 h 30 min"
+		)
+
 	def test_total_hours_label(self):
 		self.assertEqual(frappe.get_meta("Timesheet").get_field("total_hours").label, "Total")
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The timesheet total sits beside Add row under the Time Logs table, as "Total 4 of 9 h · Wed 18 Nov", instead of on a row of its own; on submitted timesheets it shows under the table. The table's label is shortened to "Hours as decimals: 1.5 = 1 h 30 min"
+
 ### Fixed
 
 - The Timesheet Title field is hidden again on the form and removed from the list columns. ERPNext stopped filling it, so it showed as an empty box and a blank column; the employee's name (Personnel) remains the timesheet's title

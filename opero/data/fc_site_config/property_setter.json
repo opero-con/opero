@@ -2200,7 +2200,7 @@
   "module": "Opero",
   "property": "label",
   "property_type": "Data",
-  "value": "(Hrs are in decimal representation i.e. 1.5Hrs means 1Hr 30min).",
+  "value": "Hours as decimals: 1.5 = 1 h 30 min",
   "default_value": null,
   "doctype": "Property Setter"
  },

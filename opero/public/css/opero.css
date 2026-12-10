@@ -166,3 +166,10 @@
 .opero-diff__line.is-hunk {
   color: var(--text-muted);
 }
+
+/* Timesheet day total, under the Time Logs table when it has no footer */
+.grid-footer + .opero-day-total {
+  margin-top: var(--margin-sm);
+  text-align: right;
+  font-size: var(--text-sm);
+}
