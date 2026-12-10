@@ -19,7 +19,8 @@ class TestTimesheetBalances(FrappeTestCase):
 	def test_workflow_state_is_available_to_reports_and_filters(self):
 		field = frappe.get_meta("Timesheet").get_field("workflow_state")
 		self.assertFalse(field.hidden)
-		self.assertTrue(field.in_list_view)
+		# The list shows the workflow indicator, so the field is not a list column.
+		self.assertFalse(field.in_list_view)
 		self.assertTrue(field.in_standard_filter)
 
 	def test_naming_series_is_compact(self):
