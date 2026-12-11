@@ -459,7 +459,11 @@ function day_total_area(frm) {
 }
 
 frappe.ui.form.on("Timesheet", {
-	refresh: show_day_total,
+	// Other sheets may have been saved since the form was last shown, so opening or reloading asks again.
+	refresh(frm) {
+		frm._other_day_hours = null;
+		return show_day_total(frm);
+	},
 	employee: show_day_total,
 	total_hours: show_day_total,
 });

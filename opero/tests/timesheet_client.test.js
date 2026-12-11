@@ -536,6 +536,25 @@ test("day total names only the date when this is the day's only sheet", async ()
 	assert.equal(await dayTotal(0, workedOn3Dec), "5 h worked · Thu 3 Dec");
 });
 
+test("day total counts sheets saved since the form was last shown", async () => {
+	let otherHours = 2;
+	const { handlers, frm, displays } = loadForm(
+		[],
+		null,
+		async () => [],
+		async () => otherHours
+	);
+	Object.assign(frm.doc, workedOn3Dec);
+	const { events } = handlers.find(
+		({ doctype, events }) => doctype === "Timesheet" && events.total_hours
+	);
+	await events.refresh(frm);
+	assert.equal(displays.day_total.textContent, "5 of 7 h worked · Thu 3 Dec");
+	otherHours = 4;
+	await events.refresh(frm);
+	assert.equal(displays.day_total.textContent, "5 of 9 h worked · Thu 3 Dec");
+});
+
 test("day total shows the bare hours before a work date is picked", async () => {
 	assert.equal(
 		await dayTotal(2, { employee: "EMP-1", total_hours: 5, time_logs: [] }),
