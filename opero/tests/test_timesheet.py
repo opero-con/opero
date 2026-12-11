@@ -273,6 +273,28 @@ class TestTimesheetBalances(FrappeTestCase):
 			doc.workflow_state = "Draft"
 			timesheet.validate_timesheet(doc)
 
+	def test_allocations_are_checked_only_when_the_workflow_submits(self):
+		with patch.object(frappe, "get_roles", return_value=["Time Allocation Manager"]):
+			for state in ("Draft", "Approved"):
+				doc = self._submit(state)
+				doc.time_logs[0].hours = 11
+				doc.workflow_state = state
+				timesheet.validate_timesheet(doc)
+			doc = self._submit("Draft")
+			doc.time_logs[0].hours = 11
+			doc.workflow_state = "Submitted"
+			with self.assertRaisesRegex(frappe.ValidationError, "allocated 10h"):
+				timesheet.validate_timesheet(doc)
+
+	def test_allocations_are_checked_on_submit_without_a_workflow(self):
+		with patch.object(frappe, "get_roles", return_value=["Time Allocation Manager"]):
+			doc = self._submit("Draft")
+			doc.time_logs[0].hours = 11
+			with self.assertRaisesRegex(frappe.ValidationError, "allocated 10h"):
+				timesheet.before_submit_timesheet(doc)
+			doc.workflow_state = "Approved"
+			timesheet.before_submit_timesheet(doc)
+
 	def test_late_entries_compare_rows_without_an_end_time(self):
 		doc = self._draft([2, 2], date="2026-01-15")
 		doc.time_logs[0].to_time = "2026-01-15 11:00:00"

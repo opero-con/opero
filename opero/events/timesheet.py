@@ -37,8 +37,9 @@ def validate_timesheet(doc, _method=None):
 	_validate_budgeted_project(doc)
 	_set_week_of_month(doc)
 	_anti_spill(doc)
-	_validate_allocated_hours(doc)
+	# Hours count against allocations from Submitted, so saving a draft, rejecting or approving is not checked.
 	if doc.get("workflow_state") == SUBMITTED_WORKFLOW_STATE:
+		_validate_allocated_hours(doc)
 		_validate_cutoff_on_submit(doc)
 
 
@@ -178,6 +179,8 @@ def _set_week_of_month(doc):
 
 def before_submit_timesheet(doc, _method=None):
 	_warn_missing_personnel_rates(doc)
+	if not doc.get("workflow_state"):
+		_validate_allocated_hours(doc)
 	_validate_cutoff_on_submit(doc)
 
 
