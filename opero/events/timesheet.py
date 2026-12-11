@@ -26,6 +26,7 @@ from opero.events.comment import get_mention_html
 from opero.events.project import get_rate_factor
 
 SUBMISSION_CUTOFF_DAY = 3
+DEFAULT_WORK_DAY_START = "08:30:00"
 # The accountant's role: submits timesheets after the cutoff and changes allocations in closed months.
 CUTOFF_BYPASS_ROLE = "Time Allocation Manager"
 SUBMITTED_WORKFLOW_STATE = "Submitted"
@@ -130,10 +131,7 @@ def generate_daily_times(doc, _method=None):
 		as_dict=True,
 	)
 	intervals = [(get_datetime(r.from_time), get_datetime(r.to_time)) for r in occupied]
-	start_time = frappe.db.get_single_value("HR Settings", "custom_work_day_starts_at")
-	if start_time is None or start_time == "":
-		frappe.throw("Set Timesheet starts at in HR Settings.")
-	start_offset = get_timedelta(start_time)
+	start_offset = get_timedelta(get_work_day_start())
 	if not timedelta() <= start_offset < timedelta(days=1):
 		frappe.throw("Timesheet starts at must be within the day.")
 	cursor = day + start_offset
@@ -152,6 +150,16 @@ def generate_daily_times(doc, _method=None):
 		row.from_time = cursor
 		row.to_time = cursor + duration
 		cursor = row.to_time
+
+
+def get_work_day_start():
+	"""HR Settings' Timesheet starts at, or 08:30 when it is empty.
+
+	get_single_value reads an empty Time field as midnight, so read the settings document instead.
+	A stored 00:00:00 is kept.
+	"""
+	start = frappe.get_cached_doc("HR Settings").get("custom_work_day_starts_at")
+	return DEFAULT_WORK_DAY_START if start in (None, "") else start
 
 
 def week_of_month(from_time):

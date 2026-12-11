@@ -5,6 +5,7 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.tests.utils import FrappeTestCase
 
 from opero.events.timesheet import generate_daily_times
 
@@ -23,8 +24,8 @@ class TestDailyTimes(TestCase):
 		self.db = self.frappe.db
 		self.limit = 7
 		self.start_time = "08:00:00"
-		self.db.get_single_value.side_effect = lambda dt, field: (
-			self.limit if field == "standard_working_hours" else self.start_time
+		self.frappe.get_cached_doc.side_effect = lambda doctype: frappe._dict(
+			standard_working_hours=self.limit, custom_work_day_starts_at=self.start_time
 		)
 		self.db.sql.return_value = []
 
@@ -83,9 +84,8 @@ class TestDailyTimes(TestCase):
 		for value in (None, 0, -1, float("nan")):
 			with self.subTest(standard_hours=value):
 				self.limit = value
-				self.db.get_single_value.reset_mock()
 				generate_daily_times(self.doc)
-				self.db.get_single_value.assert_called_once_with("HR Settings", "custom_work_day_starts_at")
+				self.assertEqual(self.doc.time_logs[0].from_time, datetime(2026, 9, 30, 8))
 
 	def test_approved_record_unchanged(self):
 		self.doc.get_doc_before_save.return_value = frappe._dict(docstatus=1)
@@ -138,7 +138,50 @@ class TestDailyTimes(TestCase):
 		self.assertEqual((row.hours, row.billing_hours, row.task), (7, 7, "TASK-1"))
 		self.doc.append.assert_not_called()
 
-	def test_missing_day_start_blocks(self):
-		self.start_time = None
-		with self.assertRaisesRegex(ValueError, "Timesheet starts at in HR Settings"):
-			generate_daily_times(self.doc)
+	def test_missing_day_start_uses_eight_thirty(self):
+		for value in (None, ""):
+			with self.subTest(start=value):
+				self.start_time = value
+				generate_daily_times(self.doc)
+				self.assertEqual(self.doc.time_logs[0].from_time, datetime(2026, 9, 30, 8, 30))
+
+
+class TestDailyTimesStartSetting(FrappeTestCase):
+	"""Reads the real HR Settings, where an empty Time field is not None."""
+
+	def setUp(self):
+		# The raw stored value: get_single_value would turn an empty setting into midnight.
+		stored = frappe.db.sql(
+			"select `value` from `tabSingles`"
+			" where `doctype` = 'HR Settings' and `field` = 'custom_work_day_starts_at'"
+		)
+		self.addCleanup(self._restore_day_start, stored[0][0] if stored else None)
+
+	def _restore_day_start(self, stored):
+		frappe.db.set_single_value("HR Settings", "custom_work_day_starts_at", stored)
+		frappe.clear_cache(doctype="HR Settings")
+
+	def test_empty_day_start_uses_eight_thirty_not_midnight(self):
+		frappe.db.sql(
+			"update `tabSingles` set `value` = NULL"
+			" where `doctype` = 'HR Settings' and `field` = 'custom_work_day_starts_at'"
+		)
+		frappe.clear_cache(doctype="HR Settings")
+		doc = MagicMock(
+			docstatus=0, employee="EMP-1", time_logs=[frappe._dict(idx=1, from_time="2026-12-04", hours=5)]
+		)
+		doc.name = "TS-START"
+		doc.get_doc_before_save.return_value = None
+		generate_daily_times(doc)
+		self.assertEqual(str(doc.time_logs[0].from_time), "2026-12-04 08:30:00")
+		self.assertEqual(str(doc.time_logs[0].to_time), "2026-12-04 13:30:00")
+
+	def test_patch_fills_only_an_empty_day_start(self):
+		from opero.patches.v0_4 import fill_empty_timesheet_start
+
+		for stored, expected in ((None, "08:30:00"), ("09:15:00", "09:15:00"), ("00:00:00", "00:00:00")):
+			with self.subTest(stored=stored):
+				frappe.db.set_single_value("HR Settings", "custom_work_day_starts_at", stored)
+				frappe.clear_cache(doctype="HR Settings")
+				fill_empty_timesheet_start.execute()
+				self.assertEqual(str(frappe.get_single("HR Settings").custom_work_day_starts_at), expected)
