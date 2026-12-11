@@ -1,0 +1,26 @@
+# List every workflow that runs on pull requests; workflow_run only fires from the default branch's copy.
+name: Notify
+
+on:
+  workflow_run:
+    workflows: [Checks, PR text, Quality]
+    types: [completed]
+
+permissions:
+  actions: read
+  checks: read
+  pull-requests: write
+
+concurrency:
+  group: notify-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: pnwilly/repokit/actions/notify@7f9a94a7e56dff604920525d690ff73b02aed1dc
+        with:
+          login: pnwilly
