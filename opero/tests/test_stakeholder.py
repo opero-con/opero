@@ -173,6 +173,21 @@ class TestStakeholder(FrappeTestCase):
 		)
 		self.assertEqual(enterprise.get_listing("Partners").website_status, "Draft")
 
+	def test_patch_keeps_one_listing_for_duplicate_partners(self):
+		fields = {
+			"partner_name": f"{self.prefix} Twin",
+			"url": "https://twin.example",
+			"logo": "/media/partners/twin.png",
+			"show_on_website": 1,
+			"website_status": "Published",
+			"sort_order": 0,
+		}
+		move_partner(frappe._dict(name="P99993", **fields))
+		move_partner(frappe._dict(name="P99994", **fields))
+		moved = frappe.get_doc("Stakeholder", "P99993")
+		self.assertFalse(frappe.db.exists("Stakeholder", "P99994"))
+		self.assertEqual([row.section for row in moved.website_listings], ["Partners"])
+
 	def test_patch_gives_untyped_stakeholders_the_enterprise_type(self):
 		stakeholder = self.make_stakeholder(self.prefix)
 		frappe.db.delete("Stakeholder Type Detail", {"parent": stakeholder.name})
