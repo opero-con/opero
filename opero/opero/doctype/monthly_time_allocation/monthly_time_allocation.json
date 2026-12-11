@@ -29,7 +29,6 @@
    "fieldtype": "Link",
    "options": "Employee",
    "reqd": 1,
-   "in_list_view": 1,
    "in_standard_filter": 1,
    "search_index": 1
   },
@@ -88,7 +87,6 @@
    "fieldtype": "Data",
    "length": 4,
    "reqd": 1,
-   "in_list_view": 1,
    "in_standard_filter": 1
   },
   {
