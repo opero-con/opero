@@ -5,6 +5,7 @@
 ### Changed
 
 - A task line in a timesheet's Time Logs no longer shows an overrun: Left stops at 0 h, Allocated is the task's full allocation for the month and Used is all hours on it, so a task with 4 h allocated and 6 h used reads "Left 0 h · Allocated 4 h · Used 6 h". Overruns are the Task's to report
+- The button on a Project Rate Factor (Activity Type) reads Personnel Rates instead of Activity Cost per Employee
 
 ### Fixed
 
