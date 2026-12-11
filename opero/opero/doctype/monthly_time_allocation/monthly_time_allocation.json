@@ -6,14 +6,11 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "task",
-  "column_break_employee",
   "employee",
   "personnel_name",
-  "section_break_project",
+  "column_break_employee",
+  "task",
   "project",
-  "column_break_company",
-  "company",
   "section_break_hours",
   "month",
   "column_break_year",
@@ -22,23 +19,10 @@
   "column_break_hours",
   "hours",
   "section_break_deliverables",
-  "deliverables"
+  "deliverables",
+  "company"
  ],
  "fields": [
-  {
-   "fieldname": "task",
-   "label": "Task",
-   "fieldtype": "Link",
-   "options": "Task",
-   "reqd": 1,
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "search_index": 1
-  },
-  {
-   "fieldname": "column_break_employee",
-   "fieldtype": "Column Break"
-  },
   {
    "fieldname": "employee",
    "label": "Employee",
@@ -58,8 +42,18 @@
    "hidden": 1
   },
   {
-   "fieldname": "section_break_project",
-   "fieldtype": "Section Break"
+   "fieldname": "column_break_employee",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "task",
+   "label": "Task",
+   "fieldtype": "Link",
+   "options": "Task",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
   },
   {
    "fieldname": "project",
@@ -68,18 +62,8 @@
    "options": "Project",
    "read_only": 1,
    "in_standard_filter": 1,
-   "search_index": 1
-  },
-  {
-   "fieldname": "column_break_company",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "company",
-   "label": "Company",
-   "fieldtype": "Link",
-   "options": "Company",
-   "read_only": 1
+   "search_index": 1,
+   "fetch_from": "task.project"
   },
   {
    "fieldname": "section_break_hours",
@@ -134,11 +118,20 @@
   {
    "fieldname": "deliverables",
    "label": "Deliverables",
-   "fieldtype": "Small Text"
+   "fieldtype": "Small Text",
+   "description": "What these hours deliver",
+   "max_height": "6rem"
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-12-09 19:00:00.000000",
+ "modified": "2026-12-11 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Monthly Time Allocation",

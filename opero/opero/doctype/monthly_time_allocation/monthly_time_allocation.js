@@ -7,6 +7,8 @@ frappe.ui.form.on("Monthly Time Allocation", {
 		if (!frm.doc.year) frm.set_value("year", String(today.getFullYear()));
 	},
 	refresh(frm) {
+		frm.toggle_display("company", false);
+		set_allocation_title(frm);
 		frm.allocation_capacity = null;
 		show_allocation_summary(frm);
 	},
@@ -15,6 +17,7 @@ frappe.ui.form.on("Monthly Time Allocation", {
 	month: show_allocation_summary,
 	year: show_allocation_summary,
 	personnel_name(frm) {
+		set_allocation_title(frm);
 		if (frm.allocation_capacity) {
 			set_allocation_summary(frm, capacity_table(frm.doc, frm.allocation_capacity));
 		}
@@ -27,6 +30,17 @@ frappe.ui.form.on("Monthly Time Allocation", {
 		}
 	},
 });
+
+// The heading names the allocation: "Amina Wanjiru · Household survey · Dec 2026".
+function set_allocation_title(frm) {
+	const { employee, personnel_name, task, month, year } = frm.doc;
+	if (frm.is_new()) return;
+	const task_title = (task && frappe.utils.get_link_title?.("Task", task)) || task;
+	const title = [personnel_name || employee, task_title, month && year && `${month} ${year}`]
+		.filter(Boolean)
+		.join(" · ");
+	frm.page.set_title(title);
+}
 
 function set_allocation_summary(frm, html) {
 	let content = frm.dashboard.parent.find(".opero-allocation-summary-content");
