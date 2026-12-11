@@ -9,7 +9,8 @@
 - On a Monthly Time Allocation, picking Personnel first limits Task to the tasks that budget hours for that person
 - The Monthly Time Allocation list shows Personnel, Task, Month (as "Dec 2026") and Hours, without the ID column
 - The timesheet day total says the hours are worked: "1 of 3 h worked · Mon 7 Dec" (this sheet's hours of all hours worked that day) instead of "Total 1 of 3 h · Mon 7 Dec"
-- The timesheet's Monthly allocation table merges Approved and This sheet into Used (approved hours plus this sheet's), so this sheet's hours are not shown twice; Left is Allocated minus Used
+- The timesheet's Monthly allocation table merges Approved and This sheet into Used (hours on other sheets plus this sheet's), so this sheet's hours are not shown twice; Left is Allocated minus Used
+- Timesheets awaiting approval (workflow state Submitted) now count against the monthly allocation, as approved ones do, both in Used and when a timesheet is saved. A slow approval no longer makes Left look larger than it is, and a second timesheet can no longer be saved into hours a submitted one already claims. Drafts still do not count
 
 ### Fixed
 
