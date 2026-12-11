@@ -219,13 +219,13 @@ def find_employee(slug: str, display_name: str = "") -> str | None:
 
 
 def apply_listing(doc, section: str, data: dict, slug: str):
-	"""Give the stakeholder this section's type and listing, as the website file has it."""
+	"""Give the stakeholder this section's role and listing, as the website file has it."""
 	# Keep an existing CRM name; only fill when creating or blank.
 	if not _text(doc.stakeholder_name):
 		doc.stakeholder_name = _text(data.get("name")) or slug
-	stakeholder_type = WEBSITE_SECTIONS[section][0]
-	if stakeholder_type not in {row.stakeholder_type for row in doc.stakeholder_types}:
-		doc.append("stakeholder_types", {"stakeholder_type": stakeholder_type})
+	role = WEBSITE_SECTIONS[section][0]
+	if role not in doc.role_names:
+		doc.append("stakeholder_roles", {"stakeholder_role": role})
 	if section == "Partners" and _text(data.get("url")):
 		doc.website = _text(data.get("url"))
 	listing = doc.get_listing(section) or doc.append("website_listings", {"section": section})

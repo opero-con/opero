@@ -6,8 +6,9 @@ from opero.opero.doctype.stakeholder.stakeholder import get_stakeholder_primary
 from opero.opero_site.publish import content_path_for, pending_from_status
 from opero.patches.v0_4.move_partners_into_stakeholders import move_partner
 from opero.patches.v0_4.rename_enterprise_to_stakeholder import (
-	give_untyped_stakeholders_the_enterprise_type,
+	give_stakeholders_without_a_role_the_enterprise_role,
 )
+from opero.patches.v0_4.split_stakeholder_types_into_roles import apply_old_types
 
 
 class TestStakeholder(FrappeTestCase):
@@ -15,34 +16,41 @@ class TestStakeholder(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.savepoint("stakeholder_test")
 		self.prefix = "_Stakeholder Test " + frappe.generate_hash(length=8)
-		if not frappe.db.exists("Stakeholder Type", "Utility"):
-			frappe.get_doc({"doctype": "Stakeholder Type", "stakeholder_type": "Utility"}).insert()
+		for stakeholder_type in ("Utility", "Regulator"):
+			if not frappe.db.exists("Stakeholder Type", stakeholder_type):
+				frappe.get_doc({"doctype": "Stakeholder Type", "stakeholder_type": stakeholder_type}).insert()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback(save_point="stakeholder_test")
 
-	def make_stakeholder(self, name, types=("Enterprise",), **fields):
+	def make_stakeholder(self, name, roles=("Enterprise",), **fields):
 		return frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
 				"stakeholder_name": name,
-				"stakeholder_types": [{"stakeholder_type": stakeholder_type} for stakeholder_type in types],
+				"stakeholder_roles": [{"stakeholder_role": role} for role in roles],
 				**fields,
 			}
 		).insert()
 
 	def test_a_trailing_limited_is_shortened_to_ltd_keeping_capitals(self):
-		mixed = self.make_stakeholder(self.prefix + " Example Water Company Limited", ("Utility",))
-		upper = self.make_stakeholder(self.prefix + " EXAMPLE PUMPS LIMITED (EP)", ("Utility",))
+		mixed = self.make_stakeholder(
+			self.prefix + " Example Water Company Limited", (), stakeholder_type="Utility"
+		)
+		upper = self.make_stakeholder(
+			self.prefix + " EXAMPLE PUMPS LIMITED (EP)", (), stakeholder_type="Utility"
+		)
 		self.assertEqual(mixed.stakeholder_name, self.prefix + " Example Water Company Ltd")
 		self.assertEqual(upper.stakeholder_name, self.prefix + " EXAMPLE PUMPS LTD (EP)")
 		for name in (" Unlimited Water", " Limited Access Water Project", " Example Pumps Ltd"):
-			kept = self.make_stakeholder(self.prefix + name, ("Utility",))
+			kept = self.make_stakeholder(self.prefix + name, (), stakeholder_type="Utility")
 			self.assertEqual(kept.stakeholder_name, self.prefix + name)
 
 	def test_link_search_finds_a_stakeholder_by_short_name(self):
-		doc = self.make_stakeholder(self.prefix + " Valley Water", ("Utility",), short_name="EXVAWASCO")
+		doc = self.make_stakeholder(
+			self.prefix + " Valley Water", (), stakeholder_type="Utility", short_name="EXVAWASCO"
+		)
 		results = search_link("Stakeholder", "EXVAWASCO")
 		match = next(result for result in results if result["value"] == doc.name)
 		self.assertIn("EXVAWASCO", match["description"])
@@ -110,18 +118,20 @@ class TestStakeholder(FrappeTestCase):
 		self.make_stakeholder(f"{self.prefix} Acme")
 		with self.assertRaises(frappe.ValidationError):
 			self.make_stakeholder(f"{self.prefix}, Acme!")
-		partner = self.make_stakeholder(f"{self.prefix}, Acme!", types=("Partner",))
+		partner = self.make_stakeholder(f"{self.prefix}, Acme!", ("Partner",))
 		self.assertEqual([row.section for row in partner.website_listings], ["Partners"])
 
-	def test_other_types_share_names_and_never_reach_the_website(self):
+	def test_stakeholders_without_a_website_role_share_names_and_never_reach_the_website(self):
 		self.make_stakeholder(f"{self.prefix} Acme")
-		utility = self.make_stakeholder(f"{self.prefix}, Acme!", types=("Utility",), status="Onboarded")
+		utility = self.make_stakeholder(
+			f"{self.prefix}, Acme!", (), stakeholder_type="Utility", status="Onboarded"
+		)
 		self.assertEqual(utility.website_listings, [])
 		self.assertFalse(utility.status)
 
 	def test_each_section_publishes_on_its_own(self):
 		both = self.make_stakeholder(
-			self.prefix, types=("Enterprise", "Partner", "Utility"), website="https://acme.example"
+			self.prefix, ("Enterprise", "Partner"), stakeholder_type="Utility", website="https://acme.example"
 		)
 		self.assertEqual([row.section for row in both.website_listings], ["Enterprises", "Partners"])
 		partners = self.publish(both, "Partners")
@@ -135,17 +145,17 @@ class TestStakeholder(FrappeTestCase):
 		self.assertEqual(partners.to_site_frontmatter()["url"], "https://acme.example")
 		self.assertNotIn("url", enterprises.to_site_frontmatter())
 
-	def test_a_type_with_a_live_listing_stays_until_unpublished(self):
-		live = self.make_stakeholder(self.prefix, types=("Enterprise", "Partner"))
+	def test_a_role_with_a_live_listing_stays_until_unpublished(self):
+		live = self.make_stakeholder(self.prefix, ("Enterprise", "Partner"))
 		self.publish(live, "Partners").db_set("website_status", "Published")
 		live.reload()
-		live.stakeholder_types = [row for row in live.stakeholder_types if row.stakeholder_type != "Partner"]
+		live.stakeholder_roles = [row for row in live.stakeholder_roles if row.stakeholder_role != "Partner"]
 		with self.assertRaises(frappe.ValidationError):
 			live.save()
 
-		draft = self.make_stakeholder(f"{self.prefix} Draft", types=("Enterprise", "Partner"))
-		draft.stakeholder_types = [
-			row for row in draft.stakeholder_types if row.stakeholder_type != "Partner"
+		draft = self.make_stakeholder(f"{self.prefix} Draft", ("Enterprise", "Partner"))
+		draft.stakeholder_roles = [
+			row for row in draft.stakeholder_roles if row.stakeholder_role != "Partner"
 		]
 		draft.save()
 		self.assertEqual([row.section for row in draft.website_listings], ["Enterprises"])
@@ -182,7 +192,7 @@ class TestStakeholder(FrappeTestCase):
 		enterprise.reload()
 		self.assertFalse(frappe.db.exists("Stakeholder", "P99992"))
 		self.assertEqual(
-			sorted(row.stakeholder_type for row in enterprise.stakeholder_types), ["Enterprise", "Partner"]
+			sorted(row.stakeholder_role for row in enterprise.stakeholder_roles), ["Enterprise", "Partner"]
 		)
 		self.assertEqual(
 			(enterprise.website, enterprise.logo), ("https://acme.example", "/files/acme-partner.png")
@@ -204,9 +214,56 @@ class TestStakeholder(FrappeTestCase):
 		self.assertFalse(frappe.db.exists("Stakeholder", "P99994"))
 		self.assertEqual([row.section for row in moved.website_listings], ["Partners"])
 
-	def test_patch_gives_untyped_stakeholders_the_enterprise_type(self):
+	def test_patch_gives_stakeholders_without_a_role_the_enterprise_role(self):
 		stakeholder = self.make_stakeholder(self.prefix)
-		frappe.db.delete("Stakeholder Type Detail", {"parent": stakeholder.name})
-		give_untyped_stakeholders_the_enterprise_type()
+		frappe.db.delete("Stakeholder Role Detail", {"parent": stakeholder.name})
+		give_stakeholders_without_a_role_the_enterprise_role()
 		stakeholder.reload()
-		self.assertEqual([row.stakeholder_type for row in stakeholder.stakeholder_types], ["Enterprise"])
+		self.assertEqual([row.stakeholder_role for row in stakeholder.stakeholder_roles], ["Enterprise"])
+
+	def test_patch_splits_old_types_into_roles_and_one_type(self):
+		both = self.make_stakeholder(self.prefix, ())
+		enterprise = self.make_stakeholder(f"{self.prefix} Enterprise", ())
+		apply_old_types(
+			[
+				frappe._dict(parent=both.name, stakeholder_type="Partner"),
+				frappe._dict(parent=both.name, stakeholder_type="Utility"),
+				frappe._dict(parent=enterprise.name, stakeholder_type="Enterprise"),
+			]
+		)
+		both.reload()
+		enterprise.reload()
+		self.assertEqual(
+			([row.stakeholder_role for row in both.stakeholder_roles], both.stakeholder_type),
+			(["Partner"], "Utility"),
+		)
+		self.assertEqual(
+			([row.stakeholder_role for row in enterprise.stakeholder_roles], enterprise.stakeholder_type),
+			(["Enterprise"], None),
+		)
+
+	def test_patch_moves_types_named_like_a_role_into_roles(self):
+		frappe.get_doc({"doctype": "Stakeholder Role", "stakeholder_role": "Example Funder"}).insert()
+		stakeholder = self.make_stakeholder(self.prefix, ())
+		apply_old_types(
+			[
+				frappe._dict(parent=stakeholder.name, stakeholder_type="Example Funder"),
+				frappe._dict(parent=stakeholder.name, stakeholder_type="Utility"),
+			]
+		)
+		stakeholder.reload()
+		self.assertEqual(
+			([row.stakeholder_role for row in stakeholder.stakeholder_roles], stakeholder.stakeholder_type),
+			(["Example Funder"], "Utility"),
+		)
+
+	def test_patch_stops_on_several_other_types(self):
+		stakeholder = self.make_stakeholder(self.prefix, ())
+		with self.assertRaises(frappe.ValidationError):
+			apply_old_types(
+				[
+					frappe._dict(parent=stakeholder.name, stakeholder_type="Utility"),
+					frappe._dict(parent=stakeholder.name, stakeholder_type="Regulator"),
+				]
+			)
+		self.assertFalse(frappe.db.get_value("Stakeholder", stakeholder.name, "stakeholder_type"))

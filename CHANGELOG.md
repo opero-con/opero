@@ -7,6 +7,11 @@
 - Stakeholders have an optional Short Name for the acronym or name an organization is known by, such as EXWASCO. Link fields and the Stakeholder list search by it and show it beside the full name
 - Saving a stakeholder shortens a closing Limited to Ltd in its name (LIMITED to LTD in capitals) and says so; Limited elsewhere in a name is kept. Existing names change only when saved
 
+### Changed
+
+- A stakeholder now has one Type, for what it is (such as Utility, Regulator or Association), and Roles, for what it is to Opero (such as Enterprise or Partner), kept in the new Stakeholder Role list. The website's Enterprises and Partners sections, the enterprise Status and the desk Enterprises and Partners links follow roles. On update, Enterprise and Partner, and any type with a Stakeholder Role of the same name, move to Roles, and a stakeholder's one remaining type becomes its Type; a stakeholder with two remaining types stops the update until it is resolved
+- The Stakeholder list's first filters are Type and Role
+
 ### Removed
 
 - The WASH Personnel consultant roster, with its Expert Profile table and the WASH Expertise Area and WASH Competency Category lists, none of which held records. Contacts lose only their links to the roster

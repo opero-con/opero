@@ -118,7 +118,7 @@ class TestSelectiveDeploy(FrappeTestCase):
 			{
 				"doctype": "Stakeholder",
 				"stakeholder_name": "Practica",
-				"stakeholder_types": [{"stakeholder_type": "Partner"}],
+				"stakeholder_roles": [{"stakeholder_role": "Partner"}],
 				"website_listings": [{"section": "Partners", "show_on_website": 1}],
 			}
 		).insert(ignore_permissions=True)
@@ -145,7 +145,7 @@ class TestSelectiveDeploy(FrappeTestCase):
 			{
 				"doctype": "Stakeholder",
 				"stakeholder_name": "Twin Listing",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}, {"stakeholder_type": "Partner"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}, {"stakeholder_role": "Partner"}],
 				"website_listings": [
 					{"section": "Enterprises", "show_on_website": 1},
 					{"section": "Partners", "show_on_website": 1},

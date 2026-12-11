@@ -397,7 +397,7 @@ active: true
 		)
 		self.assertEqual(counts["partners"], 1)
 		doc = frappe.get_last_doc("Stakeholder", filters={"stakeholder_name": "Practica Foundation"})
-		self.assertEqual([row.stakeholder_type for row in doc.stakeholder_types], ["Partner"])
+		self.assertEqual([row.stakeholder_role for row in doc.stakeholder_roles], ["Partner"])
 		self.assertEqual(doc.website, "https://www.practica.example")
 		listing = doc.get_listing("Partners")
 		self.assertEqual(
@@ -408,7 +408,7 @@ active: true
 		enterprise = frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}],
 				"stakeholder_name": "Acme Water",
 				"website_listings": [{"section": "Enterprises", "show_on_website": 1}],
 			}
@@ -645,7 +645,7 @@ active: false
 		existing = frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}],
 				"stakeholder_name": "Gasia Poa",
 				"status": "Onboarded",
 			}

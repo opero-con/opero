@@ -173,7 +173,7 @@ class TestOperoSiteContent(FrappeTestCase):
 			{
 				"doctype": "Stakeholder",
 				"stakeholder_name": f"Practica Foundation {frappe.generate_hash(length=6)}",
-				"stakeholder_types": [{"stakeholder_type": "Partner"}],
+				"stakeholder_roles": [{"stakeholder_role": "Partner"}],
 				"website": "https://www.practica.example",
 				"website_listings": [{"section": "Partners", "show_on_website": 1, "sort_order": 20}],
 			}

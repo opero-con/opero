@@ -671,7 +671,7 @@ class TestOperoSitePublish(FrappeTestCase):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}],
 				"stakeholder_name": "Gasia Poa Test",
 				"status": "Active Support",
 				"website_listings": [{"section": "Enterprises", "show_on_website": 1, "sort_order": 10}],
@@ -717,7 +717,7 @@ class TestOperoSitePublish(FrappeTestCase):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
-				"stakeholder_types": [{"stakeholder_type": "Partner"}],
+				"stakeholder_roles": [{"stakeholder_role": "Partner"}],
 				"stakeholder_name": "Practica Foundation",
 				"website": "https://www.practica.example",
 				"website_listings": [{"section": "Partners", "show_on_website": 1, "sort_order": 20}],
@@ -741,7 +741,7 @@ class TestOperoSitePublish(FrappeTestCase):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}, {"stakeholder_type": "Partner"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}, {"stakeholder_role": "Partner"}],
 				"stakeholder_name": "Old Name Works",
 				"website_listings": [
 					{"section": "Enterprises", "show_on_website": 1},
@@ -860,7 +860,7 @@ class TestOperoSitePublish(FrappeTestCase):
 			{
 				"doctype": "Stakeholder",
 				"stakeholder_name": "Acme Water Ltd",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}],
 				"website_listings": [{"section": "Enterprises", "show_on_website": 1}],
 			}
 		).insert(ignore_permissions=True)
@@ -1067,7 +1067,7 @@ class TestOperoSitePublishMedia(FrappeTestCase):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Stakeholder",
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}],
 				"stakeholder_name": "Gasia Poa",
 				"website_listings": [{"section": "Enterprises", "show_on_website": 1}],
 			}

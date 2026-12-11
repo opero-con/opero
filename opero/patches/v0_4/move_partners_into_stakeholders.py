@@ -3,13 +3,14 @@
 import frappe
 
 from opero.opero.doctype.stakeholder.stakeholder import stakeholder_content_slug
+from opero.patches.v0_4.split_stakeholder_types_into_roles import ensure_website_roles
 
 LISTING_FIELDS = ("show_on_website", "website_status", "sort_order")
 PARTNER_FIELDS = ["name", "partner_name", "url", "logo", *LISTING_FIELDS]
 
 
 def execute():
-	ensure_website_types()
+	ensure_website_roles()
 	move_enterprise_publishing()
 	if frappe.db.exists("DocType", "Partner"):
 		for partner in frappe.get_all("Partner", fields=PARTNER_FIELDS, order_by="creation"):
@@ -19,22 +20,13 @@ def execute():
 	frappe.clear_cache(doctype="Stakeholder")
 
 
-def ensure_website_types():
-	"""Each website section is listed by one stakeholder type."""
-	for stakeholder_type in ("Enterprise", "Partner"):
-		if not frappe.db.exists("Stakeholder Type", stakeholder_type):
-			frappe.get_doc({"doctype": "Stakeholder Type", "stakeholder_type": stakeholder_type}).insert(
-				ignore_permissions=True
-			)
-
-
 def move_enterprise_publishing():
 	"""Copy each enterprise's Publish, status and order into its Enterprises listing, then drop the columns."""
 	if not frappe.db.has_column("Stakeholder", "website_status"):
 		return
 	enterprises = frappe.get_all(
-		"Stakeholder Type Detail",
-		filters={"parenttype": "Stakeholder", "stakeholder_type": "Enterprise"},
+		"Stakeholder Role Detail",
+		filters={"parenttype": "Stakeholder", "stakeholder_role": "Enterprise"},
 		pluck="parent",
 	)
 	listed = set(
@@ -90,8 +82,8 @@ def save_partner_stakeholder(doc, partner):
 	else:
 		doc = frappe.new_doc("Stakeholder")
 		doc.update({"stakeholder_name": partner.partner_name, "website": partner.url, "logo": partner.logo})
-	if not any(row.stakeholder_type == "Partner" for row in doc.stakeholder_types):
-		doc.append("stakeholder_types", {"stakeholder_type": "Partner"})
+	if "Partner" not in doc.role_names:
+		doc.append("stakeholder_roles", {"stakeholder_role": "Partner"})
 	doc.append(
 		"website_listings", {"section": "Partners", **{field: partner[field] for field in LISTING_FIELDS}}
 	)

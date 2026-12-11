@@ -24,7 +24,7 @@ frappe.ui.form.on("Stakeholder", {
 	},
 
 	refresh(frm) {
-		// Saving adds and removes listings from the stakeholder's types.
+		// Saving adds and removes listings from the stakeholder's roles.
 		frm.set_df_property("website_listings", "cannot_add_rows", true);
 		frm.set_df_property("website_listings", "cannot_delete_rows", true);
 		if (frm.doc.__islocal) {
