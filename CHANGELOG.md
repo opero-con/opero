@@ -5,6 +5,7 @@
 ### Added
 
 - Stakeholders have an optional Short Name for the acronym or name an organization is known by, such as EXWASCO. Link fields and the Stakeholder list search by it and show it beside the full name
+- Saving a stakeholder shortens a closing Limited to Ltd in its name (LIMITED to LTD in capitals) and says so; Limited elsewhere in a name is kept. Existing names change only when saved
 
 ### Removed
 

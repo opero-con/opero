@@ -1,3 +1,4 @@
+import re
 from secrets import randbelow
 
 import frappe
@@ -25,6 +26,16 @@ def make_stakeholder_name():
 		if not frappe.db.exists("Stakeholder", name):
 			return name
 	frappe.throw(_("Could not allocate a unique Stakeholder ID. Try again."))
+
+
+def shorten_limited(stakeholder_name: str) -> str:
+	"""Trailing legal suffix Limited → Ltd, keeping capitals (LIMITED → LTD) and a closing (...)."""
+	return re.sub(
+		r"\blimited\b(?=[\s.,]*(\([^()]*\))?[\s.,]*$)",
+		lambda match: "LTD" if match.group().isupper() else "Ltd",
+		stakeholder_name,
+		flags=re.IGNORECASE,
+	)
 
 
 def stakeholder_content_slug(stakeholder_name: str) -> str:
@@ -77,6 +88,10 @@ class Stakeholder(Document):
 		self.stakeholder_name = cstr(self.stakeholder_name).strip()
 		if not self.stakeholder_name:
 			frappe.throw(_("Stakeholder Name is required."))
+		shortened = shorten_limited(self.stakeholder_name)
+		if shortened != self.stakeholder_name:
+			self.stakeholder_name = shortened
+			frappe.msgprint(_("Shortened Limited to Ltd in Stakeholder Name."), alert=True)
 		self.website = optional_url(self.website, "Website")
 		if not self.is_enterprise:
 			self.status = None
