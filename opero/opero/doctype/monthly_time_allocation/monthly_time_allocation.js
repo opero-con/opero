@@ -6,6 +6,14 @@ frappe.ui.form.on("Monthly Time Allocation", {
 		if (!frm.doc.month) frm.set_value("month", months[today.getMonth()]);
 		if (!frm.doc.year) frm.set_value("year", String(today.getFullYear()));
 	},
+	setup(frm) {
+		// Personnel comes first; offer only tasks where that person has a Time Budget row.
+		frm.set_query("task", () =>
+			frm.doc.employee
+				? { filters: [["Task Time Budget", "personnel", "=", frm.doc.employee]] }
+				: {}
+		);
+	},
 	refresh(frm) {
 		frm.toggle_display("company", false);
 		set_allocation_title(frm);
