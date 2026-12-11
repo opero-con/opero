@@ -196,3 +196,39 @@
   width: auto !important;
   min-width: 64px;
 }
+
+/* Timesheet time logs: the task's monthly balance on a second line under the task. Tighter padding
+   and line heights keep both lines inside Frappe's 43px row. */
+.frappe-control[data-fieldname="time_logs"] .grid-body .grid-static-col[data-fieldname="task"] {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+.frappe-control[data-fieldname="time_logs"] .grid-static-col[data-fieldname="task"] .static-area {
+  line-height: 18px;
+  white-space: nowrap;
+}
+.frappe-control[data-fieldname="time_logs"] .opero-task-balance {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 15px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: normal;
+}
+.frappe-control[data-fieldname="time_logs"] .opero-task-balance.is-updating {
+  opacity: 0.5;
+}
+/* The row being edited: a shorter Task input, placed where the task name sits when not editing, so
+   the input and the balance line share the 43px row without shifting */
+.frappe-control[data-fieldname="time_logs"] .field-area:has(> .opero-task-balance) .form-group {
+  margin: 0;
+}
+.frappe-control[data-fieldname="time_logs"] .field-area:has(> .opero-task-balance) .form-control {
+  height: 18px;
+  padding: 0 8px;
+  font-size: var(--text-sm);
+}
+.frappe-control[data-fieldname="time_logs"] .field-area .opero-task-balance {
+  padding: 0 8px;
+}

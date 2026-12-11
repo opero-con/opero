@@ -15,9 +15,15 @@ function loadForm(
 	const handlers = [];
 	const rows = new Map();
 	const dashboardSections = [];
+	const alerts = [];
+	const refreshedFields = [];
+	const taskField = {};
 	let linksAreaHidden = false;
 	const frappe = {
 		ui: { form: { on: (doctype, events) => handlers.push({ doctype, events }) } },
+		meta: { get_docfield: (doctype, fieldname) => (fieldname === "task" ? taskField : null) },
+		form: { formatters: { Link: (value) => `<a>${value}</a>` } },
+		show_alert: (alert) => alerts.push(alert),
 		utils: { debounce: (fn) => fn, escape_html: (value) => String(value || "") },
 		db: {
 			get_value: async (doctype, name, fieldname) => ({
@@ -73,7 +79,7 @@ function loadForm(
 	const hiddenFields = new Set();
 	const displays = {};
 	const frm = {
-		doc: { docstatus: 0, time_logs: [] },
+		doc: { name: "TS-1", docstatus: 0, time_logs: [] },
 		dashboard: {
 			links_area: { hide: () => (linksAreaHidden = true) },
 			parent: { find: () => ({ remove() {} }) },
@@ -92,7 +98,14 @@ function loadForm(
 			else hiddenFields.add(fieldname);
 		},
 		get_field: (fieldname) => ({ disp_area: (displays[fieldname] ??= { textContent: "" }) }),
-		fields_dict: { time_logs: { grid: { wrapper: { find: gridFooter(displays) } } } },
+		fields_dict: {
+			time_logs: {
+				grid: {
+					wrapper: { find: gridFooter(displays) },
+					grid_rows: [{ refresh_field: (fieldname) => refreshedFields.push(fieldname) }],
+				},
+			},
+		},
 		set_query() {},
 		refresh_field() {},
 		dirty() {},
@@ -109,6 +122,11 @@ function loadForm(
 		hiddenFields,
 		displays,
 		dashboardSections,
+		frappe,
+		alerts,
+		refreshedFields,
+		taskCell: (row) =>
+			taskField.formatter(row.task, {}, null, { ...row, parent: frm.doc.name }),
 		linksAreaHidden: () => linksAreaHidden,
 	};
 }
@@ -198,159 +216,156 @@ test("task Notes fallback uses the Task subject", async () => {
 
 	assert.equal(frm.doc.note, "<p>Subject TASK-2: </p>");
 });
-test("allocation summary uses concise labels", async () => {
-	const { handlers, frm, dashboardSections } = loadForm([
-		{
-			task: "TASK-1",
-			task_name: "Design",
-			month: "Sep 2026",
-			allocated: 10,
-			submitted: 3,
-			current: 2,
-			remaining: 5,
-		},
-	]);
-	Object.assign(frm.doc, { employee: "EMP-1", parent_project: "PROJ-1" });
-	const handler = handlers.find(
-		({ doctype, events }) =>
-			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
-	);
-
-	await handler.events.refresh(frm);
-
-	assert.equal(dashboardSections.length, 2);
-	assert.match(dashboardSections[0][0], /Loading allocations/);
-	const [html, title] = dashboardSections.at(-1);
-	assert.equal(title, "Monthly allocation");
-	for (const heading of ["Task", "Month", "Allocated", "Used", "Left"]) {
-		assert.match(html, new RegExp(`<th>${heading}</th>`));
-	}
-	assert.match(html, /<td>Design<\/td><td>Sep 2026<\/td>/);
-	assert.match(html, /<td>10 h<\/td><td>5 h<\/td><td>5 h<\/td><\/tr>/);
-	assert.doesNotMatch(html, /Submitted|Remaining|Approved|This sheet/);
+const balance = (overrides = {}) => ({
+	task: "TASK-1",
+	task_name: "Design",
+	month: "Sep 2026",
+	allocated: 10,
+	submitted: 3,
+	current: 2,
+	remaining: 5,
+	...overrides,
 });
 
-test("allocation summary shows an overrun as hours over", async () => {
-	const { handlers, frm, dashboardSections } = loadForm([
-		{
-			task: "TASK-1",
-			task_name: "Design",
-			month: "Sep 2026",
-			allocated: 4,
-			submitted: 3,
-			current: 3,
-			remaining: -2,
-		},
-	]);
-	Object.assign(frm.doc, { employee: "EMP-1", parent_project: "PROJ-1" });
-	const handler = handlers.find(
-		({ doctype, events }) =>
-			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
-	);
-
-	await handler.events.refresh(frm);
-
-	assert.match(dashboardSections.at(-1)[0], /<td class="text-danger">2 h over<\/td>/);
-});
-
-test("allocation summary is available on submitted sheets without a parent project", async () => {
-	const { handlers, frm, dashboardSections } = loadForm([
-		{
-			task: "TASK-1",
-			task_name: "Design",
-			month: "Sep 2026",
-			allocated: 10,
-			submitted: 3,
-			current: 2,
-			remaining: 5,
-		},
-	]);
-	Object.assign(frm.doc, {
-		docstatus: 1,
+async function loadBalances(balances, doc = {}, request = null) {
+	const form = loadForm(balances, request);
+	Object.assign(form.frm.doc, {
 		employee: "EMP-1",
-		parent_project: null,
-		time_logs: [{ task: "TASK-1", project: "PROJ-1", from_time: "2026-09-10", hours: 2 }],
+		parent_project: "PROJ-1",
+		time_logs: [{ task: "TASK-1", from_time: "2026-09-10 08:30:00", hours: 2 }],
+		...doc,
 	});
-	const handler = handlers.find(
+	const { events } = form.handlers.find(
 		({ doctype, events }) =>
-			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
+			doctype === "Timesheet" && String(events.setup).includes("format_task_with_balance")
 	);
+	events.setup(form.frm);
+	return { ...form, refresh: () => events.refresh(form.frm) };
+}
 
-	await handler.events.refresh(frm);
+test("each task shows its month's Allocated, Used and Left on a second line", async () => {
+	const form = await loadBalances([balance()]);
+	await form.refresh();
 
-	assert.match(dashboardSections.at(-1)[0], /Design/);
-});
-test("allocation summary shows an empty state for incomplete rows", async () => {
-	const { handlers, frm, dashboardSections } = loadForm();
-	Object.assign(frm.doc, { employee: "EMP-1", parent_project: "PROJ-1" });
-	const handler = handlers.find(
-		({ doctype, events }) =>
-			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
+	assert.equal(
+		form.taskCell(form.frm.doc.time_logs[0]),
+		'<a>TASK-1</a><div class="opero-task-balance">Left 5 h · Allocated 10 h · Used 5 h</div>'
 	);
-
-	await handler.events.refresh(frm);
-
-	assert.match(dashboardSections.at(-1)[0], /Add a task and date/);
+	assert.deepEqual(form.refreshedFields, ["task"]);
+	assert.equal(form.dashboardSections.length, 0);
 });
 
-test("allocation summary replaces loading with a recoverable error", async () => {
-	const { handlers, frm, dashboardSections } = loadForm([], async () => {
+test("a task over its allocation shows the overrun in red", async () => {
+	const form = await loadBalances([balance({ allocated: 4, current: 3, remaining: -2 })]);
+	await form.refresh();
+
+	assert.match(
+		form.taskCell(form.frm.doc.time_logs[0]),
+		/^<a>TASK-1<\/a><div class="opero-task-balance"><span class="text-danger">2 h over<\/span> · Allocated 4 h · Used 6 h<\/div>$/
+	);
+});
+
+test("balances show on submitted sheets without a parent project", async () => {
+	const form = await loadBalances([balance()], { docstatus: 1, parent_project: null });
+	await form.refresh();
+
+	assert.match(form.taskCell(form.frm.doc.time_logs[0]), /Allocated 10 h/);
+});
+
+test("a row without a balance for its month shows only the task", async () => {
+	const form = await loadBalances([balance()]);
+	await form.refresh();
+
+	assert.equal(
+		form.taskCell({ task: "TASK-1", from_time: "2026-10-01 08:30:00" }),
+		"<a>TASK-1</a>"
+	);
+	assert.equal(form.taskCell({ task: "TASK-1" }), "<a>TASK-1</a>");
+});
+
+test("a failed balance request alerts and clears the lines", async () => {
+	const form = await loadBalances([], {}, async () => {
 		throw new Error("offline");
 	});
-	Object.assign(frm.doc, { employee: "EMP-1", parent_project: "PROJ-1" });
-	const handler = handlers.find(
-		({ doctype, events }) =>
-			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
-	);
+	await form.refresh();
 
-	await handler.events.refresh(frm);
-
-	assert.match(dashboardSections.at(-1)[0], /Could not load allocations/);
-	assert.match(dashboardSections.at(-1)[0], /text-danger/);
+	assert.match(form.alerts[0].message, /Could not load allocations/);
+	assert.equal(form.alerts[0].indicator, "red");
+	assert.equal(form.taskCell(form.frm.doc.time_logs[0]), "<a>TASK-1</a>");
 });
 
-test("allocation summary ignores an older response", async () => {
+test("a row keeps its line, dimmed, while new figures load after a date change", async () => {
 	const pending = [];
-	const { handlers, frm, dashboardSections } = loadForm(
+	const form = await loadBalances([], {}, () => new Promise((resolve) => pending.push(resolve)));
+	const row = Object.assign(form.frm.doc.time_logs[0], { name: "ROW-1" });
+	const first = form.refresh();
+	pending[0]([balance()]);
+	await first;
+	assert.match(form.taskCell(row), /Left 5 h/);
+
+	row.from_time = "2026-10-01 08:30:00";
+	const { events } = form.handlers.find(
+		({ doctype, events }) => doctype === "Timesheet Detail" && events.from_time
+	);
+	const update = events.from_time(form.frm);
+	assert.equal(
+		form.taskCell(row),
+		'<a>TASK-1</a><div class="opero-task-balance is-updating">Left 5 h · Allocated 10 h · Used 5 h</div>'
+	);
+
+	pending[1]([balance({ month: "Oct 2026", allocated: 20, submitted: 0, remaining: 18 })]);
+	await update;
+	assert.equal(
+		form.taskCell(row),
+		'<a>TASK-1</a><div class="opero-task-balance">Left 18 h · Allocated 20 h · Used 2 h</div>'
+	);
+});
+
+test("the row being edited shows its line under the Task input", async () => {
+	const form = await loadBalances([balance()]);
+	const row = Object.assign(form.frm.doc.time_logs[0], { name: "ROW-1", parent: "TS-1" });
+	const appended = [];
+	form.frappe.ui.form.editable_row = {
+		frm: form.frm,
+		doc: row,
+		columns: {
+			task: {
+				field_area: {
+					find: () => ({ remove() {} }),
+					append: (html) => appended.push(html),
+				},
+			},
+		},
+	};
+	await form.refresh();
+
+	assert.match(appended.at(-1), /^<div class="opero-task-balance">Left 5 h · Allocated 10 h/);
+});
+
+test("balances ignore an older response", async () => {
+	const pending = [];
+	const form = await loadBalances(
 		[],
+		{
+			time_logs: [
+				{ task: "NEW", from_time: "2026-09-10 08:30:00", hours: 2 },
+				{ task: "OLD", from_time: "2026-09-10 10:30:00", hours: 2 },
+			],
+		},
 		() => new Promise((resolve) => pending.push(resolve))
 	);
-	Object.assign(frm.doc, { employee: "EMP-1", parent_project: "PROJ-1" });
-	const handler = handlers.find(
-		({ doctype, events }) =>
-			doctype === "Timesheet" && String(events.refresh).includes("get_allocation_balances")
-	);
 
-	const first = handler.events.refresh(frm);
-	const second = handler.events.refresh(frm);
-	pending[1]([
-		{
-			task: "NEW",
-			task_name: "Newest",
-			month: "Sep 2026",
-			allocated: 8,
-			submitted: 1,
-			current: 2,
-			remaining: 5,
-		},
-	]);
+	const first = form.refresh();
+	const second = form.refresh();
+	pending[1]([balance({ task: "NEW" })]);
 	await second;
-	pending[0]([
-		{
-			task: "OLD",
-			task_name: "Stale",
-			month: "Sep 2026",
-			allocated: 8,
-			submitted: 1,
-			current: 2,
-			remaining: 5,
-		},
-	]);
+	pending[0]([balance({ task: "OLD" })]);
 	await first;
 
-	assert.match(dashboardSections.at(-1)[0], /Newest/);
-	assert.doesNotMatch(dashboardSections.at(-1)[0], /Stale/);
+	assert.match(form.taskCell(form.frm.doc.time_logs[0]), /opero-task-balance/);
+	assert.equal(form.taskCell(form.frm.doc.time_logs[1]), "<a>OLD</a>");
 });
+
 test("draft forms do not offer midnight splitting", async () => {
 	const { handlers, frm, buttons } = loadForm();
 	for (const { doctype, events } of handlers)
