@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The Monthly Time Allocation summary is headed Monthly allocation and has a row for the task's whole budget, labelled with the task name, and a row for the person's month across all tasks, by first name ("All Mara's tasks in Dec 2026"), with Budget, Allocated (including this allocation) and Left columns and a unit on each figure ("16 h"); an overrun reads "2 h over" in red
+
 ### Fixed
 
 - Timesheet entries start at 08:30 again. HR Settings' Timesheet starts at was empty, and Frappe read the empty setting as midnight, so entries were placed from 00:00; the upgrade patch meant to fill in 08:30 missed it for the same reason. An empty setting now means 08:30, and a patch stores 08:30 where it is empty. Unapproved timesheets move to the new start the next time they are saved or approved; approved ones keep their times
