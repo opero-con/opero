@@ -6,6 +6,10 @@
 
 - A task line in a timesheet's Time Logs no longer shows an overrun: Left stops at 0 h, Allocated is the task's full allocation for the month and Used is all hours on it, so a task with 4 h allocated and 6 h used reads "Left 0 h · Allocated 4 h · Used 6 h". Overruns are the Task's to report
 
+### Fixed
+
+- Timesheet hours are checked against the month's task allocation only when the timesheet moves to Submitted. Saving a draft, rejecting and approving are no longer blocked, so a sheet whose task allocation was lowered after it was submitted can still be rejected or approved
+
 ## 0.3.20 — 2026-12-11
 
 ### Changed
