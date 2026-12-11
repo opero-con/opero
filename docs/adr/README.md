@@ -13,7 +13,7 @@ that the commit message already explains.
 |-----|----------|--------|
 | [0001](0001-always-on-site-singles.md) | Home Page, Privacy policy, and Site Settings are always on-site | Accepted; status names superseded by ADR-0004 |
 | [0002](0002-employee-website-profiles.md) | Publish website team profiles from Employee | Accepted |
-| [0003](0003-standalone-website-partners.md) | Publish website partners as standalone records | Accepted |
+| [0003](0003-standalone-website-partners.md) | Publish website partners as standalone records | Superseded by ADR-0023 |
 | [0004](0004-publish-checkbox-and-statuses.md) | Publish checkbox and five website statuses | Accepted; batch-only Deploy superseded by ADR-0007 |
 | [0005](0005-task-allocation.md) | Task Allocation is the monthly allocation record | Accepted; Time Allocation removal superseded by ADR-0006; submittable allocations superseded by ADR-0021 |
 | [0006](0006-task-hours-budget.md) | The Task's Hours Budget caps each person's allocations | Accepted; warn-only overruns and freely edited budgets superseded by ADR-0018; stored Committed and Overrun superseded by ADR-0021 |
@@ -31,4 +31,5 @@ that the commit message already explains.
 | [0019](0019-project-rate-factors.md) | The project owns its rate factor, and costing is a project setting | Accepted; rows without a rate factor superseded by ADR-0020 |
 | [0020](0020-rate-factor-on-every-time-log.md) | Every time log has its project's rate factor; Track costs only decides the warning | Accepted |
 | [0021](0021-hours-planning-on-the-task-grid.md) | Hours are planned on the Task grid, and monthly allocations are edited in place | Accepted |
-| [0022](0022-stakeholders.md) | Stakeholder records every organization and individual Opero works with | Accepted |
+| [0022](0022-stakeholders.md) | Stakeholder records every organization and individual Opero works with | Accepted; Enterprise-only publishing and one Publish per stakeholder superseded by ADR-0023 |
+| [0023](0023-stakeholder-website-sections.md) | Partner is a stakeholder type, and each website section is published on its own | Accepted |

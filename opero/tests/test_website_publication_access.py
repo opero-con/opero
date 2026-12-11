@@ -70,7 +70,7 @@ class TestWebsitePublicationAccess(FrappeTestCase):
 		doc = MagicMock(doctype="Publication")
 		_require_document_deploy_permission(doc)
 		doc.check_permission.assert_called_once_with("write")
-		doc.doctype = "Partner"
+		doc.doctype = "Stakeholder"
 		with self.assertRaises(frappe.PermissionError):
 			_require_document_deploy_permission(doc)
 

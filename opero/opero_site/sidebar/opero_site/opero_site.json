@@ -49,7 +49,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Stakeholder Type Detail\", \"stakeholder_type\", \"=\", \"Enterprise\"]]"
   },
   {
    "added": 0,
@@ -60,11 +61,12 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "Partners",
-   "link_to": "Partner",
+   "link_to": "Stakeholder",
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Stakeholder Type Detail\", \"stakeholder_type\", \"=\", \"Partner\"]]"
   },
   {
    "added": 0,
@@ -227,7 +229,8 @@
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Stakeholder Type Detail\", \"stakeholder_type\", \"=\", \"Enterprise\"]]"
   },
   {
    "added": 0,
@@ -238,11 +241,12 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "Partners",
-   "link_to": "Partner",
+   "link_to": "Stakeholder",
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Stakeholder Type Detail\", \"stakeholder_type\", \"=\", \"Partner\"]]"
   },
   {
    "added": 0,
@@ -349,7 +353,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-04 04:35:23.164816",
+ "modified": "2026-12-11 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero Site",
  "name": "Opero Site",

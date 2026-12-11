@@ -8,12 +8,13 @@ from frappe import _
 from frappe.utils import escape_html, now_datetime
 
 from opero.opero.doctype.stakeholder.stakeholder import (
-	enterprise_content_slug,
-	get_enterprise_names,
-	is_enterprise,
+	WEBSITE_SECTIONS,
+	get_listings,
+	listing_content_path,
+	section_for_path,
+	stakeholder_content_slug,
 )
 from opero.opero_site.cover_focal_point import fill_missing_cover_framing
-from opero.opero_site.doctype.partner.partner import partner_content_slug
 from opero.opero_site.github import ContentRepo, GithubError, changed_files, deleted_managed_files
 from opero.opero_site.markdown import media_references, preserve_unmanaged_frontmatter, to_markdown
 from opero.opero_site.media import export_planned_media, git_blob_sha
@@ -51,9 +52,11 @@ DEPLOY_LOG_FIELDS = (
 	"build_url",
 	"failure_reason",
 )
-CONTENT_DOCTYPES = ("Publication", "Employee", "Stakeholder", "Partner")
+LISTING = "Stakeholder Website Listing"
+# Each record (or stakeholder listing) is one content file with its own publish status.
+CONTENT_DOCTYPES = ("Publication", "Employee", LISTING)
 CONTENT_SINGLES = ("Home Page", "Privacy policy", "Site Settings")
-SITE_CONTENT_DOCTYPES = CONTENT_DOCTYPES + CONTENT_SINGLES
+SITE_CONTENT_DOCTYPES = ("Publication", "Employee", "Stakeholder", *CONTENT_SINGLES)
 PENDING_EVENT = "opero_site_pending"
 PENDING_CACHE_KEY = "opero_site_pending_rows"
 
@@ -68,14 +71,8 @@ def content_path_for(doc) -> str | None:
 	fixed = CONTENT_PATHS.get(doc.doctype)
 	if fixed:
 		return fixed
-	if doc.doctype == "Stakeholder":
-		if not is_enterprise(doc):
-			return None
-		slug = enterprise_content_slug(getattr(doc, "stakeholder_name", None) or "")
-		return f"content/enterprises/{slug}.md" if slug else None
-	if doc.doctype == "Partner":
-		slug = partner_content_slug(getattr(doc, "partner_name", None) or "")
-		return f"content/partners/{slug}.md" if slug else None
+	if doc.doctype == LISTING:
+		return listing_content_path(doc.section, listing_stakeholder_name(doc))
 	slug = getattr(doc, "slug", None)
 	if not slug:
 		return None
@@ -86,12 +83,20 @@ def content_path_for(doc) -> str | None:
 	return None
 
 
+def listing_stakeholder_name(listing) -> str:
+	parent = getattr(listing, "parent_doc", None)
+	if parent:
+		return parent.stakeholder_name
+	return listing.get("stakeholder_name") or frappe.db.get_value(
+		"Stakeholder", listing.parent, "stakeholder_name"
+	)
+
+
 _FIXED_PATH_LABELS = {path: (doctype, "Site pages") for doctype, path in CONTENT_PATHS.items()}
 _CONTENT_PATH_GROUPS = (
 	("content/publications/", "Publication", "Publications"),
 	("content/team/", "Employee", "Team"),
-	("content/enterprises/", "Stakeholder", "Enterprises"),
-	("content/partners/", "Partner", "Partners"),
+	*((folder, "Stakeholder", section) for section, (_type, folder) in WEBSITE_SECTIONS.items()),
 )
 
 
@@ -103,20 +108,16 @@ def _prettify_slug(slug: str) -> str:
 	return slug.replace("-", " ").replace("_", " ").strip().title()
 
 
-def _live_enterprise(slug: str) -> tuple[str, str] | None:
-	for row in frappe.get_all(
-		"Stakeholder", filters={"name": ["in", get_enterprise_names()]}, fields=["name", "stakeholder_name"]
-	):
-		if enterprise_content_slug(row.stakeholder_name) == slug:
-			return row.stakeholder_name, row.name
-	return None
-
-
-def _live_partner(slug: str) -> tuple[str, str] | None:
-	for row in frappe.get_all("Partner", fields=["name", "partner_name"]):
-		if partner_content_slug(row.partner_name) == slug:
-			return row.partner_name, row.name
-	return None
+def find_listing(section: str, slug: str) -> dict | None:
+	"""The listing row (with its stakeholder) whose file in this section has this slug."""
+	return next(
+		(
+			row
+			for row in get_listings({"section": section})
+			if stakeholder_content_slug(row["stakeholder_name"]) == slug
+		),
+		None,
+	)
 
 
 def _live_publication(slug: str) -> tuple[str, str] | None:
@@ -140,24 +141,22 @@ def content_label_for(path: str) -> dict:
 		if not path.startswith(prefix):
 			continue
 		slug = _slug_from_path(path)
+		listing = None
 		if doctype == "Stakeholder":
-			found = _live_enterprise(slug)
-			title, docname = found if found else (None, None)
+			listing = find_listing(group, slug)
+			found = (listing["stakeholder_name"], listing["parent"]) if listing else None
 		elif doctype == "Employee":
 			found = _live_employee(slug)
-			title, docname = found if found else (None, None)
-		elif doctype == "Partner":
-			found = _live_partner(slug)
-			title, docname = found if found else (None, None)
 		else:
 			found = _live_publication(slug)
-			title, docname = found if found else (None, None)
+		title, docname = found if found else (None, None)
 		return {
 			"title": title or _prettify_slug(slug),
 			"group": group,
 			"doctype": doctype if docname else None,
 			"docname": docname,
 			"is_single": False,
+			**({"listing": listing["name"]} if listing else {}),
 		}
 
 	return {
@@ -175,7 +174,10 @@ def _enrich_pending(rows: list[dict]) -> list[dict]:
 
 def _with_label(row: dict) -> dict:
 	label = content_label_for(row["path"])
-	status = get_record_publish_status(label["doctype"], label["docname"]) if label["doctype"] else ""
+	if label.get("listing"):
+		status = get_record_publish_status(LISTING, label["listing"])
+	else:
+		status = get_record_publish_status(label["doctype"], label["docname"]) if label["doctype"] else ""
 	return {**row, **label, "website_status": status}
 
 
@@ -191,8 +193,19 @@ def _doc_is_ready(doc) -> bool:
 
 def pending_push_for_doc(doc, *, deleted: bool = False) -> list[dict]:
 	"""Desk-side pending rows for one content save (no GitHub round-trip)."""
-	entries: list[dict] = []
 	previous = None if deleted or doc.is_new() else doc.get_doc_before_save()
+	if doc.doctype != "Stakeholder":
+		return pending_push_for_file(doc, previous, deleted=deleted)
+	entries = []
+	for listing in doc.website_listings:
+		before = previous.get_listing(listing.section) if previous else None
+		entries.extend(pending_push_for_file(listing, before, deleted=deleted))
+	return _unique_pending(entries)
+
+
+def pending_push_for_file(doc, previous, *, deleted: bool = False) -> list[dict]:
+	"""Pending rows for one content file, given its state before the save."""
+	entries: list[dict] = []
 	if previous:
 		old_path = content_path_for(previous)
 		new_path = content_path_for(doc)
@@ -206,7 +219,7 @@ def pending_push_for_doc(doc, *, deleted: bool = False) -> list[dict]:
 			entries.append(rename)
 		elif (
 			renamed
-			and doc.doctype in ("Employee", "Stakeholder", "Partner")
+			and doc.doctype in ("Employee", LISTING)
 			and (is_on_site(previous) or is_to_unpublish(previous))
 		):
 			entries.append(rename)
@@ -232,7 +245,7 @@ def pending_push_for_doc(doc, *, deleted: bool = False) -> list[dict]:
 			entries.append({"path": path, "action": "delete"})
 		return _unique_pending(entries)
 
-	if doc.doctype in ("Employee", "Stakeholder", "Partner"):
+	if doc.doctype in ("Employee", LISTING):
 		if is_on_site(doc) or is_to_unpublish(doc):
 			entries.append({"path": path, "action": "update"})
 		return _unique_pending(entries)
@@ -297,17 +310,12 @@ def pending_from_status() -> list[dict]:
 	entries: list[dict] = []
 	for doctype in CONTENT_DOCTYPES:
 		status_field = publish_status_field(doctype)
-		if doctype == "Stakeholder":
-			fields = [status_field, "name", "stakeholder_name"]
-		elif doctype == "Partner":
-			fields = [status_field, "partner_name"]
+		filters = {status_field: ["in", QUEUED]}
+		if doctype == LISTING:
+			rows = get_listings(filters)
 		else:
-			fields = [status_field, "slug"]
-		for row in frappe.get_all(
-			doctype,
-			filters={status_field: ["in", QUEUED]},
-			fields=fields,
-		):
+			rows = frappe.get_all(doctype, filters=filters, fields=[status_field, "slug"])
+		for row in rows:
 			path = content_path_for(frappe._dict(doctype=doctype, **row))
 			if not path:
 				continue
@@ -348,9 +356,10 @@ def selection_paths(paths: list[str]) -> list[str]:
 
 
 def document_deploy_paths(doc) -> list[str]:
-	"""This record's content file plus any old file a rename left on the website."""
-	path = content_path_for(doc)
-	return selection_paths([path]) if path else []
+	"""This record's content files plus any old file a rename left on the website."""
+	files = doc.website_listings if doc.doctype == "Stakeholder" else [doc]
+	paths = [path for path in map(content_path_for, files) if path]
+	return selection_paths(paths) if paths else []
 
 
 def documents_for_paths(paths: list[str]) -> list:
@@ -361,6 +370,8 @@ def documents_for_paths(paths: list[str]) -> list:
 		label = content_label_for(path)
 		if label["is_single"]:
 			refs.append((label["doctype"], label["doctype"]))
+		elif label.get("listing"):
+			refs.append((LISTING, label["listing"]))
 		elif label["docname"]:
 			refs.append((label["doctype"], label["docname"]))
 		source = cache.get(path, {}).get("source")
@@ -398,7 +409,7 @@ def collect_content_plan() -> tuple[list[tuple[str, str]], list[str]]:
 	"""On-site writes plus draft paths that must stay untouched on GitHub.
 
 	Publications to unpublish are omitted so a deploy that selects them deletes them.
-	Team members, enterprises, and partners to unpublish are written with `active: false`.
+	Team members and stakeholder listings to unpublish are written with `active: false`.
 	"""
 	files = []
 	keep = []
@@ -429,17 +440,13 @@ def collect_content_plan() -> tuple[list[tuple[str, str]], list[str]]:
 	for name in frappe.get_all("Employee", pluck="name", filters={"slug": ["is", "set"]}):
 		doc = frappe.get_doc("Employee", name)
 		consider(f"content/team/{doc.slug}.md", doc, True, hide_when_unpublished=True)
-	for name in get_enterprise_names():
-		doc = frappe.get_doc("Stakeholder", name)
-		path = content_path_for(doc)
-		if not path:
-			continue
-		consider(path, doc, True, hide_when_unpublished=True)
-	for name in frappe.get_all("Partner", pluck="name"):
-		doc = frappe.get_doc("Partner", name)
-		path = content_path_for(doc)
-		if path:
-			consider(path, doc, True, hide_when_unpublished=True)
+	for name in frappe.get_all(
+		"Stakeholder", filters=[[LISTING, "section", "is", "set"]], pluck="name", distinct=True
+	):
+		for listing in frappe.get_doc("Stakeholder", name).website_listings:
+			path = content_path_for(listing)
+			if path:
+				consider(path, listing, True, hide_when_unpublished=True)
 	return files, keep
 
 

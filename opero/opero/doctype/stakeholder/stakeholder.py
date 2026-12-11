@@ -6,10 +6,16 @@ from frappe.contacts.address_and_contact import delete_contact_and_address, load
 from frappe.model.document import Document
 from frappe.utils import cint, cstr
 
-from opero.opero_site.publish_status import LIVE, apply_publish_status, get_publish_status, is_on_site
+from opero.opero_site.publish_status import DRAFT, LIVE, apply_publish_status_from, is_on_site
 from opero.opero_site.utils import optional_url, slugify
 
 ENTERPRISE = "Enterprise"
+PARTNER = "Partner"
+# Website section -> (stakeholder type that lists it, content folder). ADR-0023.
+WEBSITE_SECTIONS = {
+	"Enterprises": (ENTERPRISE, "content/enterprises/"),
+	"Partners": (PARTNER, "content/partners/"),
+}
 
 
 def make_stakeholder_name():
@@ -21,37 +27,45 @@ def make_stakeholder_name():
 	frappe.throw(_("Could not allocate a unique Stakeholder ID. Try again."))
 
 
-def enterprise_content_slug(stakeholder_name: str) -> str:
-	"""Filename id for `content/enterprises/<slug>.md`, derived from the display name."""
+def stakeholder_content_slug(stakeholder_name: str) -> str:
+	"""Filename id for `content/<section>/<slug>.md`, derived from the display name."""
 	return slugify(stakeholder_name)
 
 
-def get_enterprise_names() -> list[str]:
-	"""Stakeholders whose types include Enterprise: the ones the website lists."""
-	return frappe.get_all(
-		"Stakeholder",
-		filters=[["Stakeholder Type Detail", "stakeholder_type", "=", ENTERPRISE]],
-		pluck="name",
-		distinct=True,
+def section_for_path(path: str) -> str | None:
+	return next(
+		(section for section, (_type, folder) in WEBSITE_SECTIONS.items() if path.startswith(folder)), None
 	)
 
 
-def is_enterprise(doc) -> bool:
-	"""Whether the stakeholder's types include Enterprise, from its rows when loaded, else the database."""
-	if isinstance(doc, Document):
-		return any(row.stakeholder_type == ENTERPRISE for row in doc.stakeholder_types)
-	return bool(
-		frappe.db.exists(
-			"Stakeholder Type Detail",
-			{"parenttype": "Stakeholder", "parent": doc.name, "stakeholder_type": ENTERPRISE},
+def listing_content_path(section: str, stakeholder_name: str) -> str | None:
+	slug = stakeholder_content_slug(stakeholder_name or "")
+	return f"{WEBSITE_SECTIONS[section][1]}{slug}.md" if slug else None
+
+
+def get_listings(filters: dict | None = None) -> list[dict]:
+	"""Website listing rows with their stakeholder's name, optionally filtered on the row."""
+	rows = frappe.get_all(
+		"Stakeholder Website Listing",
+		filters={"parenttype": "Stakeholder", **(filters or {})},
+		fields=["name", "parent", "section", "website_status"],
+		order_by="parent, idx",
+	)
+	names = dict(
+		frappe.get_all(
+			"Stakeholder",
+			filters={"name": ["in", list({row.parent for row in rows})]},
+			fields=["name", "stakeholder_name"],
+			as_list=True,
 		)
 	)
+	return [{**row, "stakeholder_name": names[row.parent]} for row in rows if row.parent in names]
 
 
 class Stakeholder(Document):
 	@property
 	def is_enterprise(self) -> bool:
-		return is_enterprise(self)
+		return any(row.stakeholder_type == ENTERPRISE for row in self.stakeholder_types)
 
 	def onload(self):
 		load_address_and_contact(self)
@@ -64,48 +78,76 @@ class Stakeholder(Document):
 		if not self.stakeholder_name:
 			frappe.throw(_("Stakeholder Name is required."))
 		self.website = optional_url(self.website, "Website")
-		self.sort_order = cint(self.sort_order)
-		if self.is_enterprise:
-			self.validate_website_slug()
-		else:
-			self.clear_enterprise_fields()
-		apply_publish_status(self)
+		if not self.is_enterprise:
+			self.status = None
+		self.sync_website_listings()
+		for listing in self.website_listings:
+			self.validate_website_slug(listing.section)
+			listing.sort_order = cint(listing.sort_order)
+		self.apply_listing_statuses()
 
-	def validate_website_slug(self):
-		slug = enterprise_content_slug(self.stakeholder_name)
+	@property
+	def website_sections(self) -> list[str]:
+		"""Sections this stakeholder's types list it in."""
+		types = {row.stakeholder_type for row in self.stakeholder_types}
+		return [
+			section
+			for section, (stakeholder_type, _folder) in WEBSITE_SECTIONS.items()
+			if stakeholder_type in types
+		]
+
+	def get_listing(self, section: str):
+		return next((row for row in self.website_listings if row.section == section), None)
+
+	def sync_website_listings(self):
+		"""One listing per section the types give; a live listing keeps its type until it is taken down."""
+		wanted = self.website_sections
+		for listing in list(self.website_listings):
+			if listing.section in wanted:
+				continue
+			if listing.website_status in LIVE:
+				frappe.throw(
+					_("Unpublish this stakeholder from {0} and deploy before removing the {1} type.").format(
+						_(listing.section), _(WEBSITE_SECTIONS[listing.section][0])
+					)
+				)
+			self.remove(listing)
+		for section in wanted:
+			if not self.get_listing(section):
+				self.append("website_listings", {"section": section, "website_status": DRAFT})
+
+	def apply_listing_statuses(self):
+		previous = None if self.is_new() else self.get_doc_before_save()
+		for listing in self.website_listings:
+			before = previous.get_listing(listing.section) if previous else None
+			apply_publish_status_from(listing, before.website_status if before else "")
+
+	def validate_website_slug(self, section: str):
+		slug = stakeholder_content_slug(self.stakeholder_name)
 		if not slug:
-			frappe.throw(_("An enterprise's name must contain at least one letter or number."))
+			frappe.throw(_("A stakeholder listed on the website needs a name with a letter or number."))
 		other_names = frappe.get_all(
 			"Stakeholder",
-			filters=[
-				["Stakeholder Type Detail", "stakeholder_type", "=", ENTERPRISE],
-				["name", "!=", self.name],
-			],
+			filters=[["Stakeholder Website Listing", "section", "=", section], ["name", "!=", self.name]],
 			pluck="stakeholder_name",
 			distinct=True,
 		)
-		for other_name in other_names:
-			if enterprise_content_slug(other_name) == slug:
-				frappe.throw(
-					_(
-						"Another enterprise's name also maps to the website slug '{0}'. Rename one of them."
-					).format(slug)
-				)
+		if any(stakeholder_content_slug(other) == slug for other in other_names):
+			frappe.throw(
+				_(
+					"Another stakeholder in {0} also maps to the website slug '{1}'. Rename one of them."
+				).format(_(section), slug)
+			)
 
-	def clear_enterprise_fields(self):
-		"""Only enterprises publish or have a lifecycle; a live one keeps the type so its page is not orphaned."""
-		if get_publish_status(self) in LIVE:
-			frappe.throw(_("Unpublish this enterprise and deploy before removing the Enterprise type."))
-		self.show_on_website = 0
-		self.status = None
-
-	def to_site_frontmatter(self) -> dict:
-		"""YAML frontmatter for opero-content `content/enterprises/<slug>.md`."""
+	def get_site_frontmatter(self, listing) -> dict:
+		"""YAML frontmatter for this stakeholder's file in one website section."""
 		payload = {
 			"name": self.stakeholder_name,
-			"order": cint(self.sort_order),
-			"active": is_on_site(self),
+			"order": cint(listing.sort_order),
+			"active": is_on_site(listing),
 		}
+		if listing.section == "Partners" and self.website:
+			payload["url"] = self.website
 		if self.logo:
 			payload["logo"] = cstr(self.logo)
 		return payload

@@ -55,7 +55,8 @@ def make_live_publication(title: str, **fields):
 class TestSelectiveDeploy(FrappeTestCase):
 	def setUp(self):
 		frappe.db.delete("Publication")
-		frappe.db.delete("Partner")
+		frappe.db.delete("Stakeholder")
+		frappe.db.delete("Stakeholder Website Listing")
 		frappe.db.set_value(
 			"Employee", {"slug": ["is", "set"]}, {"show_on_website": 0, "website_status": "Draft"}
 		)
@@ -115,14 +116,16 @@ class TestSelectiveDeploy(FrappeTestCase):
 	def test_renamed_record_deploys_its_old_file_with_it(self):
 		doc = frappe.get_doc(
 			{
-				"doctype": "Partner",
-				"partner_name": "Practica",
-				"website_status": "Published",
-				"show_on_website": 1,
+				"doctype": "Stakeholder",
+				"stakeholder_name": "Practica",
+				"stakeholder_types": [{"stakeholder_type": "Partner"}],
+				"website_listings": [{"section": "Partners", "show_on_website": 1}],
 			}
 		).insert(ignore_permissions=True)
+		doc.get_listing("Partners").db_set("website_status", "Published")
+		doc.reload()
 		clear_pending_cache()
-		doc.partner_name = "Practica Foundation"
+		doc.stakeholder_name = "Practica Foundation"
 		doc.save(ignore_permissions=True)
 		notify_pending_website_changes(doc, "on_update")
 		old_path = "content/partners/practica.md"
@@ -136,6 +139,33 @@ class TestSelectiveDeploy(FrappeTestCase):
 		self.assertCountEqual(selection_paths([old_path]), [old_path, new_path])
 		self.assertIsNone(files[old_path])
 		self.assertIn(new_path, files)
+
+	def test_deploy_document_deploys_and_settles_each_stakeholder_listing(self):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Stakeholder",
+				"stakeholder_name": "Twin Listing",
+				"stakeholder_types": [{"stakeholder_type": "Enterprise"}, {"stakeholder_type": "Partner"}],
+				"website_listings": [
+					{"section": "Enterprises", "show_on_website": 1},
+					{"section": "Partners", "show_on_website": 1},
+				],
+			}
+		).insert(ignore_permissions=True)
+		other = make_publication("Still Queued")
+		repo = _CommittingRepo()
+
+		with patch("opero.opero_site.publish.content_repo_from_conf", return_value=repo):
+			deploy_document("Stakeholder", doc.name)
+
+		[(files, _message)] = repo.commits
+		self.assertCountEqual(
+			[path for path, _content in files],
+			["content/enterprises/twin-listing.md", "content/partners/twin-listing.md"],
+		)
+		doc.reload()
+		self.assertEqual([row.website_status for row in doc.website_listings], ["Published", "Published"])
+		self.assertEqual(frappe.db.get_value("Publication", other.name, "status"), "To publish")
 
 	def test_deploy_document_settles_only_that_record(self):
 		finished = make_publication("Finished Article")

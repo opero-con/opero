@@ -3,6 +3,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from opero.opero.doctype.stakeholder.stakeholder import get_stakeholder_primary
 from opero.opero_site.publish import content_path_for, pending_from_status
+from opero.patches.v0_4.move_partners_into_stakeholders import move_partner
 from opero.patches.v0_4.rename_enterprise_to_stakeholder import (
 	give_untyped_stakeholders_the_enterprise_type,
 )
@@ -39,7 +40,8 @@ class TestStakeholder(FrappeTestCase):
 			"Logo Profile Test", status="Onboarded", logo="/files/stakeholder-logo.png"
 		)
 		stakeholder.reload()
-		self.assertEqual(stakeholder.get(meta.image_field), stakeholder.to_site_frontmatter()["logo"])
+		listing = stakeholder.get_listing("Enterprises")
+		self.assertEqual(stakeholder.get(meta.image_field), listing.to_site_frontmatter()["logo"])
 
 	def test_new_stakeholders_get_s_ids_and_native_contact_links(self):
 		stakeholder = self.make_stakeholder(self.prefix, status="Onboarded")
@@ -83,42 +85,93 @@ class TestStakeholder(FrappeTestCase):
 			)
 			self.assertEqual(found[0][0], expected)
 
-	def test_enterprise_name_colliding_with_website_slug_is_rejected(self):
+	def publish(self, stakeholder, section):
+		stakeholder.get_listing(section).show_on_website = 1
+		stakeholder.save()
+		return stakeholder.get_listing(section)
+
+	def test_names_colliding_with_a_website_slug_are_rejected_within_a_section(self):
 		self.make_stakeholder(f"{self.prefix} Acme")
 		with self.assertRaises(frappe.ValidationError):
 			self.make_stakeholder(f"{self.prefix}, Acme!")
+		partner = self.make_stakeholder(f"{self.prefix}, Acme!", types=("Partner",))
+		self.assertEqual([row.section for row in partner.website_listings], ["Partners"])
 
 	def test_other_types_share_names_and_never_reach_the_website(self):
 		self.make_stakeholder(f"{self.prefix} Acme")
-		utility = self.make_stakeholder(f"{self.prefix}, Acme!", types=("Utility",))
-		self.assertIsNone(content_path_for(utility))
+		utility = self.make_stakeholder(f"{self.prefix}, Acme!", types=("Utility",), status="Onboarded")
+		self.assertEqual(utility.website_listings, [])
 		self.assertFalse(utility.status)
-		queued = self.make_stakeholder(f"{self.prefix} Funded", types=("Utility",), show_on_website=1)
-		self.assertEqual((queued.show_on_website, queued.website_status), (0, "Draft"))
 
-	def test_an_organization_can_have_several_types(self):
-		both = self.make_stakeholder(self.prefix, types=("Enterprise", "Utility"), show_on_website=1)
-		self.assertTrue(both.is_enterprise)
-		self.assertTrue(content_path_for(both).startswith("content/enterprises/"))
-		self.assertIn(
-			{"path": content_path_for(both), "action": "update"},
-			pending_from_status(),
+	def test_each_section_publishes_on_its_own(self):
+		both = self.make_stakeholder(
+			self.prefix, types=("Enterprise", "Partner", "Utility"), website="https://acme.example"
 		)
+		self.assertEqual([row.section for row in both.website_listings], ["Enterprises", "Partners"])
+		partners = self.publish(both, "Partners")
+		enterprises = both.get_listing("Enterprises")
+		self.assertEqual((partners.website_status, enterprises.website_status), ("To publish", "Draft"))
+		self.assertTrue(content_path_for(partners).startswith("content/partners/"))
+		self.assertTrue(content_path_for(enterprises).startswith("content/enterprises/"))
+		pending = pending_from_status()
+		self.assertIn({"path": content_path_for(partners), "action": "update"}, pending)
+		self.assertNotIn(content_path_for(enterprises), [row["path"] for row in pending])
+		self.assertEqual(partners.to_site_frontmatter()["url"], "https://acme.example")
+		self.assertNotIn("url", enterprises.to_site_frontmatter())
 
-	def test_enterprise_type_stays_until_unpublished(self):
-		live = self.make_stakeholder(self.prefix, show_on_website=1)
-		live.db_set("website_status", "Published")
+	def test_a_type_with_a_live_listing_stays_until_unpublished(self):
+		live = self.make_stakeholder(self.prefix, types=("Enterprise", "Partner"))
+		self.publish(live, "Partners").db_set("website_status", "Published")
 		live.reload()
-		live.stakeholder_types = []
-		live.append("stakeholder_types", {"stakeholder_type": "Utility"})
+		live.stakeholder_types = [row for row in live.stakeholder_types if row.stakeholder_type != "Partner"]
 		with self.assertRaises(frappe.ValidationError):
 			live.save()
 
-		draft = self.make_stakeholder(f"{self.prefix} Draft")
-		draft.stakeholder_types = []
-		draft.append("stakeholder_types", {"stakeholder_type": "Utility"})
+		draft = self.make_stakeholder(f"{self.prefix} Draft", types=("Enterprise", "Partner"))
+		draft.stakeholder_types = [
+			row for row in draft.stakeholder_types if row.stakeholder_type != "Partner"
+		]
 		draft.save()
-		self.assertFalse(draft.is_enterprise)
+		self.assertEqual([row.section for row in draft.website_listings], ["Enterprises"])
+
+	def test_patch_moves_a_partner_into_a_new_stakeholder_keeping_its_id(self):
+		partner = frappe._dict(
+			name="P99991",
+			partner_name=f"{self.prefix} Trust",
+			url="https://trust.example",
+			logo="/files/trust.png",
+			show_on_website=1,
+			website_status="Published",
+			sort_order=3,
+		)
+		move_partner(partner)
+		moved = frappe.get_doc("Stakeholder", "P99991")
+		self.assertEqual((moved.website, moved.logo), ("https://trust.example", "/files/trust.png"))
+		listing = moved.get_listing("Partners")
+		self.assertEqual((listing.website_status, listing.sort_order), ("Published", 3))
+		self.assertNotIn(content_path_for(listing), [row["path"] for row in pending_from_status()])
+
+	def test_patch_merges_a_partner_into_the_stakeholder_with_its_slug(self):
+		enterprise = self.make_stakeholder(f"{self.prefix} Acme", website="https://acme.example")
+		partner = frappe._dict(
+			name="P99992",
+			partner_name=f"{self.prefix}, ACME!",
+			url="https://other.example",
+			logo="/files/acme-partner.png",
+			show_on_website=0,
+			website_status="Draft",
+			sort_order=10,
+		)
+		move_partner(partner)
+		enterprise.reload()
+		self.assertFalse(frappe.db.exists("Stakeholder", "P99992"))
+		self.assertEqual(
+			sorted(row.stakeholder_type for row in enterprise.stakeholder_types), ["Enterprise", "Partner"]
+		)
+		self.assertEqual(
+			(enterprise.website, enterprise.logo), ("https://acme.example", "/files/acme-partner.png")
+		)
+		self.assertEqual(enterprise.get_listing("Partners").website_status, "Draft")
 
 	def test_patch_gives_untyped_stakeholders_the_enterprise_type(self):
 		stakeholder = self.make_stakeholder(self.prefix)

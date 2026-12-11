@@ -1,12 +1,19 @@
 from __future__ import annotations
 
 import re
+from secrets import randbelow
 
 import frappe
 
-from opero.opero_site.doctype.partner.partner import make_partner_name
-
 PARTNER_ID_PATTERN = re.compile(r"^P\d{5}$")
+
+
+def make_partner_name() -> str:
+	for _attempt in range(50):
+		name = f"P{randbelow(100_000):05d}"
+		if not frappe.db.exists("Partner", name):
+			return name
+	frappe.throw("Could not allocate a unique Partner ID.")
 
 
 def execute():

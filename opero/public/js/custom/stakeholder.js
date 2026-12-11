@@ -24,6 +24,9 @@ frappe.ui.form.on("Stakeholder", {
 	},
 
 	refresh(frm) {
+		// Saving adds and removes listings from the stakeholder's types.
+		frm.set_df_property("website_listings", "cannot_add_rows", true);
+		frm.set_df_property("website_listings", "cannot_delete_rows", true);
 		if (frm.doc.__islocal) {
 			hide_field(["address_html", "contact_html"]);
 			frappe.contacts.clear_address_and_contact(frm);

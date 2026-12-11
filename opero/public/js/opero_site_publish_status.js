@@ -1,13 +1,13 @@
-const OPTIONAL_SITE_DOCTYPES = ["Publication", "Employee", "Stakeholder", "Partner"];
+const OPTIONAL_SITE_DOCTYPES = ["Publication", "Employee"];
 const ALWAYS_ON_SITE_DOCTYPES = ["Home Page", "Privacy policy", "Site Settings"];
 const HOME_PAGE_SECTION_DOCTYPES = ["Hero", "About", "Our Work", "Impact"];
-const SITE_CONTENT_DOCTYPES = OPTIONAL_SITE_DOCTYPES.concat(ALWAYS_ON_SITE_DOCTYPES);
-// Stakeholder lifecycle Status stays on the Details tab; do not drive the form/list indicator.
-const INDICATOR_SITE_DOCTYPES = SITE_CONTENT_DOCTYPES.filter((name) => name !== "Stakeholder");
+const INDICATOR_SITE_DOCTYPES = OPTIONAL_SITE_DOCTYPES.concat(ALWAYS_ON_SITE_DOCTYPES);
+// A stakeholder publishes per website listing row; its lifecycle Status keeps the form indicator.
+const SITE_CONTENT_DOCTYPES = INDICATOR_SITE_DOCTYPES.concat(["Stakeholder"]);
+const LISTING_DOCTYPE = "Stakeholder Website Listing";
 const PUBLISH_STATUS_FIELD = {
-	Stakeholder: "website_status",
 	Employee: "website_status",
-	Partner: "website_status",
+	[LISTING_DOCTYPE]: "website_status",
 };
 const LIVE_STATUSES = ["To update", "Published", "To unpublish"];
 const QUEUED_STATUSES = ["To publish", "To update", "To unpublish"];
@@ -23,6 +23,7 @@ if (!window._opero_publish_status_bound) {
 	window._opero_publish_status_bound = true;
 	SITE_CONTENT_DOCTYPES.forEach(bindPublishStatus);
 	HOME_PAGE_SECTION_DOCTYPES.forEach(bindHomePageStatus);
+	bindListingPublish();
 }
 
 function setupStatusPills() {
@@ -38,6 +39,17 @@ $(document).on("app_ready", setupStatusPills);
 
 function publishStatusField(doctype) {
 	return PUBLISH_STATUS_FIELD[doctype] || "status";
+}
+
+// A stakeholder is queued while any of its website listings is.
+function recordPublishStatus(frm) {
+	if (frm.doctype !== "Stakeholder") {
+		return frm.doc[publishStatusField(frm.doctype)];
+	}
+	const queued = (frm.doc.website_listings || []).find((row) =>
+		QUEUED_STATUSES.includes(row.website_status)
+	);
+	return queued ? queued.website_status : "";
 }
 
 function wrapGetIndicator() {
@@ -65,6 +77,12 @@ function bindPublishStatus(doctype) {
 		refresh(frm) {
 			if (!frm.is_dirty()) {
 				frm._saved_publish_status = frm.doc[field];
+				frm._saved_listing_statuses = Object.fromEntries(
+					(frm.doc.website_listings || []).map((row) => [
+						row.section,
+						row.website_status,
+					])
+				);
 			}
 			if (INDICATOR_SITE_DOCTYPES.includes(doctype)) {
 				setPublishStatusPill(frm);
@@ -90,6 +108,18 @@ function bindPublishStatus(doctype) {
 		};
 	}
 	frappe.ui.form.on(doctype, handlers);
+}
+
+function bindListingPublish() {
+	frappe.ui.form.on(LISTING_DOCTYPE, {
+		show_on_website(frm, cdt, cdn) {
+			const row = locals[cdt][cdn];
+			const saved = (frm._saved_listing_statuses || {})[row.section] || row.website_status;
+			row.website_status = statusFromCheckbox(row.show_on_website, saved);
+			frm.refresh_field("website_listings");
+			setDeployRibbon(frm);
+		},
+	});
 }
 
 function bindHomePageStatus(doctype) {
@@ -119,7 +149,7 @@ function setPublishStatusPill(frm) {
 	}
 }
 
-function setDeployRibbon(frm, status = frm.doc[publishStatusField(frm.doctype)]) {
+function setDeployRibbon(frm, status = recordPublishStatus(frm)) {
 	if (!frm.layout) {
 		return;
 	}
@@ -142,7 +172,7 @@ function canDeployDocument(frm) {
 }
 
 function addDeployButton(frm) {
-	const status = frm.doc[publishStatusField(frm.doctype)];
+	const status = recordPublishStatus(frm);
 	if (frm.is_new() || !QUEUED_STATUSES.includes(status) || !canDeployDocument(frm)) {
 		return;
 	}
