@@ -514,16 +514,16 @@ const workedOn3Dec = {
 };
 
 test("day total compares this sheet with all hours logged that day", async () => {
-	assert.equal(await dayTotal(2, workedOn3Dec), "Total 5 of 7 h · Thu 3 Dec");
+	assert.equal(await dayTotal(2, workedOn3Dec), "5 of 7 h worked · Thu 3 Dec");
 });
 
 test("day total names only the date when this is the day's only sheet", async () => {
-	assert.equal(await dayTotal(0, workedOn3Dec), "Total 5 h · Thu 3 Dec");
+	assert.equal(await dayTotal(0, workedOn3Dec), "5 h worked · Thu 3 Dec");
 });
 
 test("day total shows the bare hours before a work date is picked", async () => {
 	assert.equal(
 		await dayTotal(2, { employee: "EMP-1", total_hours: 5, time_logs: [] }),
-		"Total 5 h"
+		"5 h worked"
 	);
 });

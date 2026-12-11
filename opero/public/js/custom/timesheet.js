@@ -397,13 +397,13 @@ async function show_day_total(frm) {
 		.find((row) => row.from_time)
 		?.from_time?.slice(0, 10);
 	const total = round_hours(frm.doc.total_hours);
-	let text = __("Total {0} h", [total]);
+	let text = __("{0} h worked", [total]);
 	if (work_date && frm.doc.employee) {
 		const other_hours = await get_other_hours_on_date(frm, work_date);
 		const day = moment(work_date).format("ddd D MMM");
 		text = other_hours
-			? __("Total {0} of {1} h · {2}", [total, round_hours(total + other_hours), day])
-			: __("Total {0} h · {1}", [total, day]);
+			? __("{0} of {1} h worked · {2}", [total, round_hours(total + other_hours), day])
+			: __("{0} h worked · {1}", [total, day]);
 		if (total !== round_hours(frm.doc.total_hours)) return;
 	}
 	const display = day_total_area(frm);
