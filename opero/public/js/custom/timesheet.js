@@ -165,28 +165,93 @@ function allocation_snapshot(frm) {
 	});
 }
 
-function show_allocation_section(frm, body) {
-	frm.dashboard.parent.find(".opero-allocation").remove();
-	frm.dashboard.show();
-	frm.dashboard.add_section(body, __("Monthly allocation"), "custom opero-allocation");
+// Each Task cell gets a second line with that task's month, e.g. "Left 5 h · Allocated 15 h · Used 10 h".
+// Left comes first so narrow screens cut the other figures instead. Balances are kept per timesheet
+// name, because the Task formatter only sees the row. While new figures load, each row keeps its last
+// line, dimmed, so the line stays on as entries change.
+const balances_by_sheet = {};
+
+const balance_key = (task, from_time) => `${task}|${moment(from_time).format("MMM YYYY")}`;
+
+function format_task_with_balance(value, df, options, doc) {
+	return frappe.form.formatters.Link(value, df, options, doc) + task_balance_html(doc);
 }
 
-function allocation_message(message, css_class = "text-muted") {
-	return `<div class="${css_class} small">${frappe.utils.escape_html(message)}</div>`;
+function task_balance_html(doc) {
+	const sheet = balances_by_sheet[doc?.parent];
+	if (!sheet || !doc.task || !doc.from_time) return "";
+	const balance = sheet.balances[balance_key(doc.task, doc.from_time)];
+	if (balance) sheet.last_lines[doc.name] = balance_line(balance);
+	else if (!sheet.pending) delete sheet.last_lines[doc.name];
+	const line = sheet.last_lines[doc.name];
+	if (!line) return "";
+	return `<div class="opero-task-balance${sheet.pending ? " is-updating" : ""}">${line}</div>`;
 }
 
-const refresh_allocation_balances = frappe.utils.debounce(async (frm) => {
+// Used is the hours on submitted and approved sheets plus this sheet's, so Left = Allocated - Used.
+function balance_line(balance) {
+	const left = round_hours(balance.remaining);
+	const left_text =
+		left >= 0
+			? __("Left {0}", [format_hours(left)])
+			: `<span class="text-danger">${__("{0} over", [format_hours(-left)])}</span>`;
+	return [
+		left_text,
+		__("Allocated {0}", [format_hours(balance.allocated)]),
+		__("Used {0}", [format_hours(balance.submitted + balance.current)]),
+	].join(" · ");
+}
+
+function show_task_balances(frm, balances) {
+	if (balances) {
+		balances_by_sheet[frm.doc.name] = {
+			pending: false,
+			last_lines: balances_by_sheet[frm.doc.name]?.last_lines || {},
+			balances: Object.fromEntries(
+				balances.map((balance) => [`${balance.task}|${balance.month}`, balance])
+			),
+		};
+	} else {
+		delete balances_by_sheet[frm.doc.name];
+	}
+	render_task_balances(frm);
+}
+
+function render_task_balances(frm) {
+	for (const grid_row of frm.fields_dict.time_logs?.grid?.grid_rows || []) {
+		grid_row.refresh_field("task");
+	}
+	show_editing_balance(frm);
+}
+
+// The row being edited shows an input instead of the static cell, so repeat the line under the input.
+function show_editing_balance(frm) {
+	const grid_row = frappe.ui.form.editable_row;
+	const field_area = grid_row?.frm === frm && grid_row.columns?.task?.field_area;
+	if (!field_area) return;
+	field_area.find(".opero-task-balance").remove();
+	field_area.append(task_balance_html(grid_row.doc));
+}
+
+function refresh_allocation_balances(frm) {
+	const sheet = balances_by_sheet[frm.doc.name];
+	if (sheet && !sheet.pending) {
+		sheet.pending = true;
+		render_task_balances(frm);
+	}
+	return fetch_allocation_balances(frm);
+}
+
+const fetch_allocation_balances = frappe.utils.debounce(async (frm) => {
 	const request_id = (frm.__opero_allocation_request_id || 0) + 1;
 	frm.__opero_allocation_request_id = request_id;
 	if (frm.doc.docstatus === 2 || !frm.doc.employee) {
-		frm.dashboard.parent.find(".opero-allocation").remove();
+		show_task_balances(frm, null);
 		return;
 	}
 
 	const snapshot = allocation_snapshot(frm);
 	const request = JSON.parse(snapshot);
-	show_allocation_section(frm, allocation_message(__("Loading allocations…")));
-
 	let balances;
 	try {
 		balances = await frappe.xcall("opero.api.timesheet.get_allocation_balances", {
@@ -197,62 +262,37 @@ const refresh_allocation_balances = frappe.utils.debounce(async (frm) => {
 		});
 	} catch (error) {
 		if (frm.__opero_allocation_request_id !== request_id) return;
-		show_allocation_section(
-			frm,
-			allocation_message(
-				__("Could not load allocations. Change an entry or refresh the form to retry."),
-				"text-danger"
-			)
-		);
+		show_task_balances(frm, null);
+		frappe.show_alert({
+			message: __(
+				"Could not load allocations. Change an entry or refresh the form to retry."
+			),
+			indicator: "red",
+		});
 		return;
 	}
 
-	if (
-		frm.__opero_allocation_request_id !== request_id ||
-		snapshot !== allocation_snapshot(frm) ||
-		frm.doc.docstatus === 2
-	)
-		return;
-
-	if (!Array.isArray(balances) || !balances.length) {
-		show_allocation_section(
-			frm,
-			allocation_message(__("Add a task and date to see monthly allocation balances."))
-		);
-		return;
-	}
-
-	const escape = frappe.utils.escape_html;
-	show_allocation_section(
-		frm,
-		`<div class="table-responsive"><table class="table table-bordered"><thead><tr>
-        <th>${__("Task")}</th><th>${__("Month")}</th><th>${__("Allocated")}</th>
-        <th>${__("Used")}</th><th>${__("Left")}</th>
-        </tr></thead><tbody>
-        ${balances.map((row) => allocation_row(row, escape)).join("")}
-		</tbody></table></div>`
-	);
+	if (frm.__opero_allocation_request_id !== request_id || frm.doc.docstatus === 2) return;
+	// Entries changed without a field event (the daily schedule preview moves From Time), so ask again.
+	if (snapshot !== allocation_snapshot(frm)) return fetch_allocation_balances(frm);
+	show_task_balances(frm, Array.isArray(balances) ? balances : []);
 }, 300);
-
-// Used is the hours on submitted and approved sheets plus this sheet's, so Left = Allocated - Used.
-function allocation_row(row, escape) {
-	const cells = [row.allocated, row.submitted + row.current].map(
-		(hours) => `<td>${format_hours(hours)}</td>`
-	);
-	return `<tr><td>${escape(row.task_name || row.task)}</td><td>${escape(row.month)}</td>
-        ${cells.join("")}${allocation_left_cell(row.remaining)}</tr>`;
-}
 
 const format_hours = (hours) => __("{0} h", [round_hours(hours)]);
 
-function allocation_left_cell(remaining) {
-	const left = round_hours(remaining);
-	if (left >= 0) return `<td>${format_hours(left)}</td>`;
-	return `<td class="text-danger">${__("{0} over", [format_hours(-left)])}</td>`;
-}
-
 frappe.ui.form.on("Timesheet", {
-	refresh: refresh_allocation_balances,
+	setup() {
+		const task_field = frappe.meta.get_docfield("Timesheet Detail", "task");
+		if (task_field) task_field.formatter = format_task_with_balance;
+	},
+	refresh(frm) {
+		const wrapper = frm.fields_dict.time_logs?.grid?.wrapper;
+		if (wrapper?.on && !frm.__opero_balance_on_edit) {
+			frm.__opero_balance_on_edit = true;
+			wrapper.on("focusin", ".grid-row", () => setTimeout(() => show_editing_balance(frm)));
+		}
+		return refresh_allocation_balances(frm);
+	},
 	employee: refresh_allocation_balances,
 	parent_project: refresh_allocation_balances,
 });
