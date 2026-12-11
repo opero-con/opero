@@ -185,6 +185,7 @@ def sync_email(email, exclude=None):
 				email
 			):
 				frappe.db.set_value(MEMBER, member.name, "custom_contact", None)
+		link_members(email, exclude)
 	members = frappe.get_all(
 		MEMBER,
 		filters={"email": email_key(email)},
@@ -218,6 +219,30 @@ def sync_email(email, exclude=None):
 			).db_insert()
 		frappe.db.set_value("Contact", contact, "modified", frappe.utils.now(), update_modified=False)
 		frappe.clear_document_cache("Contact", contact)
+
+
+def link_members(email, exclude=None):
+	"""Point members without a Contact at the oldest Contact whose primary email they use."""
+	contact = frappe.db.get_value(
+		"Contact",
+		{"email_id": email_key(email), "name": ["!=", exclude or ""]},
+		"name",
+		order_by="creation",
+	)
+	if not contact:
+		return
+	for name in frappe.get_all(
+		MEMBER, filters={"email": email_key(email), "custom_contact": ["is", "not set"]}, pluck="name"
+	):
+		frappe.db.set_value(MEMBER, name, "custom_contact", contact)
+
+
+def contact_removed(doc, method=None):
+	"""Hand the Contact's member links to another Contact at the address, so deleting it keeps working."""
+	for name in frappe.get_all(MEMBER, filters={"custom_contact": doc.name}, pluck="name"):
+		frappe.db.set_value(MEMBER, name, "custom_contact", None)
+	if doc.email_id:
+		link_members(doc.email_id, exclude=doc.name)
 
 
 def ensure_member(group, email, unsubscribed=False):
