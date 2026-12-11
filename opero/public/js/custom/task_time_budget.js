@@ -179,19 +179,21 @@ opero.task_allocation.format_in_view = function (frm, hours) {
 		: __("{0}h", [flt(hours, 2)]);
 };
 
-// Personnel, Budget, Allocated and Overrun stay in view while the months scroll.
+// Personnel, Budget, Allocated and Overrun stay in view while the months scroll; each fits its header.
 opero.task_allocation.ensure_table_styles = function () {
 	if ($("style[data-opero-allocation-table]").length) return;
+	let left = 0;
 	const frozen = [
-		["person", 0, 200],
-		["budget", 200, 90],
-		["allocated", 290, 90],
-		["overrun", 380, 90],
+		["person", 160],
+		["budget", 72],
+		["allocated", 88],
+		["overrun", 78],
 	]
-		.map(
-			([name, left, width]) =>
-				`.opero-allocation-table .is-${name} { left: ${left}px; min-width: ${width}px; max-width: ${width}px; }`
-		)
+		.map(([name, width]) => {
+			const rule = `.opero-allocation-table .is-${name} { left: ${left}px; width: ${width}px; min-width: ${width}px; max-width: ${width}px; }`;
+			left += width;
+			return rule;
+		})
 		.join("\n");
 	$("<style data-opero-allocation-table>")
 		.text(
