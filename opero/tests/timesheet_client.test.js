@@ -222,12 +222,12 @@ test("allocation summary uses concise labels", async () => {
 	assert.match(dashboardSections[0][0], /Loading allocations/);
 	const [html, title] = dashboardSections.at(-1);
 	assert.equal(title, "Monthly allocation");
-	for (const heading of ["Task", "Month", "Allocated", "Approved", "This sheet", "Left"]) {
+	for (const heading of ["Task", "Month", "Allocated", "Used", "Left"]) {
 		assert.match(html, new RegExp(`<th>${heading}</th>`));
 	}
 	assert.match(html, /<td>Design<\/td><td>Sep 2026<\/td>/);
-	assert.match(html, /<td>10 h<\/td><td>3 h<\/td><td>2 h<\/td><td>5 h<\/td>/);
-	assert.doesNotMatch(html, /Submitted|Remaining/);
+	assert.match(html, /<td>10 h<\/td><td>5 h<\/td><td>5 h<\/td><\/tr>/);
+	assert.doesNotMatch(html, /Submitted|Remaining|Approved|This sheet/);
 });
 
 test("allocation summary shows an overrun as hours over", async () => {
