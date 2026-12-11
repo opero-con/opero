@@ -29,21 +29,18 @@ frappe.ui.form.on("Monthly Time Allocation", {
 });
 
 function set_allocation_summary(frm, html) {
-	const title = __("Allocations - {0}", [frm.doc.personnel_name || frm.doc.employee || ""]);
 	let content = frm.dashboard.parent.find(".opero-allocation-summary-content");
 	if (!content.length && html) {
 		const body = frm.dashboard.add_section(
 			'<div class="opero-allocation-summary-content"></div>',
-			`<span class="opero-allocation-heading">${frappe.utils.escape_html(title)}</span>`,
+			__("Monthly allocation"),
 			"custom opero-allocation-summary"
 		);
 		content = body.find(".opero-allocation-summary-content");
 	}
 	if (!content.length) return;
 	content.html(html);
-	const section = content.closest(".form-dashboard-section");
-	section.find(".opero-allocation-heading").text(title);
-	section.toggle(!!html);
+	content.closest(".form-dashboard-section").toggle(!!html);
 	if (html) frm.dashboard.show();
 }
 
@@ -77,10 +74,12 @@ function show_allocation_summary(frm) {
 		});
 }
 
+const format_hours = (hours) => __("{0} h", [flt(hours, 2)]);
+
+// Budget, the hours allocated including this allocation, and what is left: Left = Budget - Allocated.
 function capacity_table(doc, capacity) {
 	const esc = frappe.utils.escape_html;
 	const hours = flt(doc.hours || 0, 2);
-	const month = `${doc.month} ${doc.year}`;
 	const rows = [];
 	if (doc.task) {
 		rows.push({
@@ -90,7 +89,10 @@ function capacity_table(doc, capacity) {
 		});
 	}
 	rows.push({
-		scope: __("All - {0}", [month]),
+		scope: __("All {0}'s tasks in {1}", [
+			(doc.personnel_name || doc.employee).split(" ")[0],
+			`${doc.month} ${doc.year}`,
+		]),
 		limit: capacity.available,
 		other: capacity.allocated,
 	});
@@ -110,28 +112,26 @@ function capacity_table(doc, capacity) {
 		capacity.available === null && capacity.capacity_issue
 			? `<p class="text-danger">${capacity_issue_message(doc, capacity.capacity_issue)}</p>`
 			: "";
+	const headings = ["Budget", "Allocated", "Left"]
+		.map((label) => `<th class="text-right">${esc(__(label))}</th>`)
+		.join("");
 	return `${note}${capacity_note}<div class="table-responsive"><table class="table table-bordered small" style="table-layout: fixed">
-		<thead><tr>
-			<th style="width: 35%">${esc(__("Task"))}</th>
-			${["Budget / Capacity", "Allocations", "Remaining"]
-				.map((label) => `<th class="text-right">${esc(__(label))}</th>`)
-				.join("")}
-		</tr></thead><tbody>${rows
-			.map((row) => {
-				const total = flt(row.other + hours, 2);
-				const remaining = row.limit === null ? null : flt(row.limit - total, 2);
-				const balance =
-					remaining === null
-						? "—"
-						: remaining < 0
-						? esc(__("{0}h over", [-remaining]))
-						: `${remaining}h`;
-				return `<tr><td>${esc(row.scope)}</td>
-			<td class="text-right">${row.limit === null ? "—" : `${flt(row.limit, 2)}h`}</td>
-			<td class="text-right">${flt(row.other, 2)}h</td>
-			<td class="text-right${remaining < 0 ? " text-danger" : ""}">${balance}</td></tr>`;
-			})
-			.join("")}</tbody></table></div>`;
+		<thead><tr><th style="width: 40%"></th>${headings}</tr></thead><tbody>${rows
+		.map((row) => {
+			const allocated = flt(row.other + hours, 2);
+			const left = row.limit === null ? null : flt(row.limit - allocated, 2);
+			const left_text =
+				left === null
+					? "—"
+					: left < 0
+					? esc(__("{0} over", [format_hours(-left)]))
+					: format_hours(left);
+			return `<tr><td>${esc(row.scope)}</td>
+			<td class="text-right">${row.limit === null ? "—" : format_hours(row.limit)}</td>
+			<td class="text-right">${format_hours(allocated)}</td>
+			<td class="text-right${left < 0 ? " text-danger" : ""}">${left_text}</td></tr>`;
+		})
+		.join("")}</tbody></table></div>`;
 }
 
 function capacity_issue_message(doc, issue) {
