@@ -19,6 +19,10 @@ WEBSITE_SECTIONS = {
 }
 
 
+def website_roles() -> list[str]:
+	return [role for role, _folder in WEBSITE_SECTIONS.values()]
+
+
 def make_stakeholder_name():
 	"""S + five random digits, like Contact/Supplier opaque IDs with a readable title."""
 	for _attempt in range(50):

@@ -4,7 +4,7 @@ from collections import defaultdict
 
 import frappe
 
-from opero.opero.doctype.stakeholder.stakeholder import WEBSITE_SECTIONS
+from opero.opero.doctype.stakeholder.stakeholder import website_roles
 
 OLD_CHILD = "Stakeholder Type Detail"
 
@@ -44,10 +44,6 @@ def apply_old_types(rows) -> None:
 		insert_roles(name, names)
 	for name, (stakeholder_type,) in types.items():
 		frappe.db.set_value("Stakeholder", name, "stakeholder_type", stakeholder_type, update_modified=False)
-
-
-def website_roles() -> list[str]:
-	return [role for role, _folder in WEBSITE_SECTIONS.values()]
 
 
 def role_names() -> list[str]:
