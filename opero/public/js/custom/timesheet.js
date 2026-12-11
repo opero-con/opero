@@ -227,15 +227,16 @@ const refresh_allocation_balances = frappe.utils.debounce(async (frm) => {
 		frm,
 		`<div class="table-responsive"><table class="table table-bordered"><thead><tr>
         <th>${__("Task")}</th><th>${__("Month")}</th><th>${__("Allocated")}</th>
-        <th>${__("Approved")}</th><th>${__("This sheet")}</th><th>${__("Left")}</th>
+        <th>${__("Used")}</th><th>${__("Left")}</th>
         </tr></thead><tbody>
         ${balances.map((row) => allocation_row(row, escape)).join("")}
 		</tbody></table></div>`
 	);
 }, 300);
 
+// Used is the approved hours plus this sheet's, so Left = Allocated - Used.
 function allocation_row(row, escape) {
-	const cells = [row.allocated, row.submitted, row.current].map(
+	const cells = [row.allocated, row.submitted + row.current].map(
 		(hours) => `<td>${format_hours(hours)}</td>`
 	);
 	return `<tr><td>${escape(row.task_name || row.task)}</td><td>${escape(row.month)}</td>
