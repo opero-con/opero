@@ -24,6 +24,7 @@ def validate_task(doc, _method=None):
 	_keep_expected_dates_whole_days(doc)
 	_validate_one_budget_row_per_person(doc)
 	_sync_budget_days(doc)
+	_set_total_budget(doc)
 	_update_budget_usage(doc)
 
 
@@ -64,6 +65,11 @@ def _sync_budget_days(doc):
 		return
 	for row in doc.get("custom_budget") or []:
 		row.days = flt(flt(row.hours) / standard_hours, 2)
+
+
+def _set_total_budget(doc):
+	"""Expected Time, shown as Total Budget, is the Time Budget total, so ERPNext's project figures compare against it."""
+	doc.expected_time = sum(flt(row.hours) for row in doc.get("custom_budget") or [])
 
 
 def _update_budget_usage(doc):

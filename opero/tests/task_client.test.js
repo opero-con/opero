@@ -58,7 +58,7 @@ function loadBudgetTable(budget, { rows = [], write = true } = {}) {
 	const html = [];
 	const saved = [];
 	const head = { appended: [] };
-	const task_fields = { custom_total_allocated: {} };
+	const task_fields = { expected_time: {}, actual_time: {} };
 	const context = {
 		__: (text, args = []) => text.replace(/\{(\d+)\}/g, (match, index) => args[index]),
 		flt: (value, precision) => {
@@ -142,8 +142,9 @@ function loadBudgetTable(budget, { rows = [], write = true } = {}) {
 		return html[html.length - 1];
 	};
 	const total = (hours) =>
-		task_fields.custom_total_allocated.formatter(hours, {}, null, { name: "TASK-1" });
-	return { context, frm, show, render, toggles, menus, head, saved, total };
+		task_fields.expected_time.formatter(hours, {}, null, { name: "TASK-1" });
+	const used = (hours) => task_fields.actual_time.formatter(hours, {}, null, { name: "TASK-1" });
+	return { context, frm, show, render, toggles, menus, head, saved, total, used };
 }
 
 const ALLOCATIONS = {
@@ -175,14 +176,15 @@ test("Time Budget reads in days, with the unit switch beside its title", () => {
 	assert.equal(head.appended[0].value, "Days");
 });
 
-test("Total Allocated follows the unit switch", () => {
-	const { show, total } = loadBudgetTable({ unit: "Days", hours_per_day: 8 });
+test("Total Budget and Used follow the unit switch", () => {
+	const { show, total, used } = loadBudgetTable({ unit: "Days", hours_per_day: 8 });
 	show();
 	assert.equal(total(20), "2.5 days");
+	assert.equal(used(22), "2.75 days");
 });
 
 test("Switching to hours re-renders the Time Budget for that project only", () => {
-	const { show, render, toggles, frm, total } = loadBudgetTable({
+	const { show, render, toggles, frm, total, used } = loadBudgetTable({
 		unit: "Days",
 		hours_per_day: 8,
 	});
@@ -191,6 +193,7 @@ test("Switching to hours re-renders the Time Budget for that project only", () =
 	toggles[0].on_change("Hours");
 	const table = render(ALLOCATIONS);
 	assert.equal(total(20), "20 hours");
+	assert.equal(used(22), "22 hours");
 	assert.match(table, /is-budget text-right">40</);
 	assert.match(table, /is-allocated text-right">25</);
 	assert.equal(frm.opero_budget.unit, "Days");

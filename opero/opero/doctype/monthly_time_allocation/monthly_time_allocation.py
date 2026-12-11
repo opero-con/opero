@@ -185,11 +185,8 @@ class MonthlyTimeAllocation(Document):
 
 
 def update_allocated_totals(task):
-	"""Recompute the task's and its project's allocated hours from Monthly Time Allocation."""
+	"""Recompute the task's project's allocated hours from Monthly Time Allocation."""
 	project = frappe.db.get_value("Task", task, "project")
-	frappe.db.set_value(
-		"Task", task, "custom_total_allocated", get_allocated_hours(task=task), update_modified=False
-	)
 	if project:
 		update_project_allocated_hours(project)
 

@@ -68,23 +68,25 @@ opero.task_allocation.show_budget_unit = function (frm) {
 		per_day,
 		view: per_day ? view : null,
 	};
-	opero.task_allocation.show_total_allocated(frm);
+	opero.task_allocation.show_hour_totals(frm);
 	if (frm.opero_allocation_grid) opero.task_allocation.render(frm, frm.opero_allocation_grid);
 };
 
-// Total Allocated is stored in hours and reads "25 hours" or "3.13 days", like the Timesheet total.
-opero.task_allocation.show_total_allocated = function (frm) {
-	const df =
-		frappe.meta.docfield_map.Task && frappe.meta.docfield_map.Task.custom_total_allocated;
-	if (!df) return;
-	// frappe.format reads formatters from the shared docfield map, so each task finds its own view.
-	df.formatter = (value, field, options, doc) => {
+// Total Budget and Used are stored in hours and read "25 hours" or "3.13 days" in the switch's unit.
+opero.task_allocation.show_hour_totals = function (frm) {
+	const fields = frappe.meta.docfield_map.Task;
+	if (!fields || !fields.expected_time || !fields.actual_time) return;
+	const in_view = (value, doc) => {
 		const display = opero.task_allocation.displays[doc && doc.name] || {};
 		return display.in_days
 			? __("{0} days", [flt(flt(value) / display.per_day, 2)])
 			: __("{0} hours", [flt(value, 2)]);
 	};
-	frm.refresh_field("custom_total_allocated");
+	// frappe.format reads formatters from the shared docfield map, so each task finds its own view.
+	fields.expected_time.formatter = (value, field, options, doc) => in_view(value, doc);
+	fields.actual_time.formatter = (value, field, options, doc) => in_view(value, doc);
+	frm.refresh_field("expected_time");
+	frm.refresh_field("actual_time");
 };
 
 opero.task_allocation.unit_switch = function (frm, view) {

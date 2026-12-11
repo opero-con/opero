@@ -149,11 +149,23 @@ class TestTaskBudget(FrappeTestCase):
 		field = frappe.get_meta("Task").get_field("custom_budget")
 		self.assertEqual((field.label, field.options, field.hidden), ("Time Budget", "Task Time Budget", 1))
 
-	def test_task_keeps_one_allocated_total(self):
+	def test_task_shows_its_total_budget(self):
 		meta = frappe.get_meta("Task")
-		self.assertEqual(meta.get_field("custom_total_allocated").label, "Total Allocated")
-		self.assertIsNone(meta.get_field("custom_total_days"))
-		self.assertIsNone(meta.get_field("custom_total_hours"))
+		field = meta.get_field("expected_time")
+		self.assertEqual((field.label, field.read_only, field.hidden), ("Total Budget", 1, 0))
+		for removed in ("custom_total_allocated", "custom_total_days", "custom_total_hours"):
+			self.assertIsNone(meta.get_field(removed))
+
+	def test_total_budget_follows_the_time_budget_rows(self):
+		self._budget(20)
+		self._budget(
+			12.5, employee=self._record("Employee", first_name="Budget other", employee_name="Budget other")
+		)
+		self.assertEqual(self._save_task(lambda task: None).expected_time, 32.5)
+		mine = [
+			row for row in frappe.get_doc("Task", self.task).custom_budget if row.personnel == self.employee
+		]
+		self.assertEqual(self._save_task(lambda task: task.set("custom_budget", mine)).expected_time, 20)
 
 	def test_task_expected_dates_keep_only_the_day(self):
 		def set_dates(task):
@@ -382,10 +394,7 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 		)
 
 	def _totals(self):
-		return (
-			frappe.db.get_value("Task", self.task, "custom_total_allocated"),
-			frappe.db.get_value("Project", self.project, "custom_allocated_hours"),
-		)
+		return frappe.db.get_value("Project", self.project, "custom_allocated_hours")
 
 	def test_month_start_and_project_are_derived(self):
 		doc = self._allocate("2026-02-17", 8)
@@ -415,20 +424,20 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 
 	def test_totals_follow_saves_edits_and_deletes(self):
 		first = self._allocate("2026-01-01", 10)
-		self.assertEqual(self._totals(), (10, 10))
+		self.assertEqual(self._totals(), 10)
 		self._allocate("2026-02-01", 5.5)
 		first.hours = 4
 		first.save()
-		self.assertEqual(self._totals(), (9.5, 9.5))
+		self.assertEqual(self._totals(), 9.5)
 		first.delete()
-		self.assertEqual(self._totals(), (5.5, 5.5))
+		self.assertEqual(self._totals(), 5.5)
 
 	def test_one_allocation_per_person_task_and_month(self):
 		self._allocate("2026-02-01", 2)
 		with self.assertRaisesRegex(frappe.ValidationError, "Edit that one instead"):
 			self._allocate("2026-02-20", 7)
 		self._allocate("2026-03-01", 7)
-		self.assertEqual(self._totals(), (9, 9))
+		self.assertEqual(self._totals(), 9)
 
 	def test_month_cannot_go_below_submitted_timesheets(self):
 		allocation = self._allocate("2026-01-01", 10)
@@ -468,7 +477,7 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 				october.reload()
 				october.free_unused_hours()
 		self.assertEqual(frappe.db.get_value("Monthly Time Allocation", october.name, "hours"), 14)
-		self.assertEqual(self._totals(), (54, 54))
+		self.assertEqual(self._totals(), 54)
 
 	def test_the_current_month_cannot_be_freed(self):
 		december = self._allocate("2026-12-01", 5)
@@ -507,7 +516,7 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 			monthly_time_allocation.set_allocation(self.task, self.employee, "2026-02-01", 0, " ")
 		)
 		self.assertFalse(frappe.db.exists("Monthly Time Allocation", name))
-		self.assertEqual(self._totals(), (0, 0))
+		self.assertEqual(self._totals(), 0)
 
 	def test_grid_shows_allocations_and_used_hours(self):
 		self._allocate("2026-05-01", 5.5)
