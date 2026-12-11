@@ -234,7 +234,7 @@ const refresh_allocation_balances = frappe.utils.debounce(async (frm) => {
 	);
 }, 300);
 
-// Used is the approved hours plus this sheet's, so Left = Allocated - Used.
+// Used is the hours on submitted and approved sheets plus this sheet's, so Left = Allocated - Used.
 function allocation_row(row, escape) {
 	const cells = [row.allocated, row.submitted + row.current].map(
 		(hours) => `<td>${format_hours(hours)}</td>`

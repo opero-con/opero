@@ -99,13 +99,14 @@ class TestTimesheetBalances(FrappeTestCase):
 		doc.db_insert()
 		return doc.name
 
-	def _sheet(self, status, entries):
+	def _sheet(self, status, entries, workflow_state=None):
 		name = self._record(
 			"Timesheet",
 			employee=self.employee,
 			employee_name="Timesheet regression",
 			parent_project=self.project,
 			docstatus=status,
+			workflow_state=workflow_state,
 			start_date="2026-01-01",
 			total_hours=sum(hours for _, hours in entries),
 		)
@@ -137,10 +138,12 @@ class TestTimesheetBalances(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			timesheet._validate_allocated_hours(self._draft([6, 6]))
 
-	def test_submitted_usage_counts_but_drafts_and_cancelled_do_not(self):
-		self._sheet(1, [("2026-01-02", 6)])
+	def test_approved_and_awaiting_approval_count_but_drafts_and_cancelled_do_not(self):
+		self._sheet(1, [("2026-01-02", 3)], workflow_state="Approved")
+		self._sheet(0, [("2026-01-02", 3)], workflow_state="Submitted")
+		self._sheet(0, [("2026-01-03", 100)], workflow_state="Draft")
 		self._sheet(0, [("2026-01-03", 100)])
-		self._sheet(2, [("2026-01-04", 100)])
+		self._sheet(2, [("2026-01-04", 100)], workflow_state="Cancelled")
 		timesheet._validate_allocated_hours(self._draft([4]))
 		with self.assertRaises(frappe.ValidationError):
 			timesheet._validate_allocated_hours(self._draft([5]))
@@ -213,7 +216,9 @@ class TestTimesheetBalances(FrappeTestCase):
 	def test_live_balance_preview_matches_validation(self):
 		from opero.api.timesheet import get_allocation_balances
 
-		self._sheet(1, [("2026-01-02", 3)])
+		self._sheet(1, [("2026-01-02", 2)], workflow_state="Approved")
+		self._sheet(0, [("2026-01-02", 1)], workflow_state="Submitted")
+		self._sheet(0, [("2026-01-02", 5)], workflow_state="Draft")
 		doc = self._draft([2, 4])
 		balance = get_allocation_balances(self.employee, self.project, doc.time_logs)[0]
 		self.assertEqual(

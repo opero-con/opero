@@ -399,16 +399,25 @@ def get_monthly_balances(employee, rows, name=None, lock=False):
 	dates = [get_datetime(row.from_time) for row in rows]
 	start = min(dates).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 	end = add_to_date(max(dates).replace(day=1, hour=0, minute=0, second=0, microsecond=0), months=1)
+	# Sheets awaiting approval count too, so a slow approval does not free up hours.
 	used = frappe.db.sql(
 		"""
 		SELECT tl.task, DATE_FORMAT(tl.from_time, '%%b %%Y') AS month, SUM(tl.hours) AS hours
 		FROM `tabTimesheet` ts JOIN `tabTimesheet Detail` tl ON tl.parent = ts.name
-		WHERE ts.employee = %(employee)s AND ts.docstatus = 1 AND ts.name != %(name)s
+		WHERE ts.employee = %(employee)s AND ts.name != %(name)s
+		  AND (ts.docstatus = 1 OR (ts.docstatus = 0 AND ts.workflow_state = %(submitted)s))
 		  AND tl.task IN %(tasks)s AND tl.from_time >= %(start)s AND tl.from_time < %(end)s
 		GROUP BY tl.task, DATE_FORMAT(tl.from_time, '%%b %%Y')
 		"""
 		+ (" FOR UPDATE" if lock else ""),
-		{"employee": employee, "name": name or "", "tasks": tasks, "start": start, "end": end},
+		{
+			"employee": employee,
+			"name": name or "",
+			"tasks": tasks,
+			"start": start,
+			"end": end,
+			"submitted": SUBMITTED_WORKFLOW_STATE,
+		},
 		as_dict=True,
 	)
 	usage = {(r.task, r.month): float(r.hours or 0) for r in used}
