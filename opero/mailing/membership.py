@@ -239,6 +239,8 @@ def link_members(email, exclude=None):
 
 def contact_removed(doc, method=None):
 	"""Hand the Contact's member links to another Contact at the address, so deleting it keeps working."""
+	if not frappe.get_meta(MEMBER).has_field("custom_contact"):
+		return
 	for name in frappe.get_all(MEMBER, filters={"custom_contact": doc.name}, pluck="name"):
 		frappe.db.set_value(MEMBER, name, "custom_contact", None)
 	if doc.email_id:
