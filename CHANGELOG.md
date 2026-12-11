@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- The WASH Personnel consultant roster, with its Expert Profile table and the WASH Expertise Area and WASH Competency Category lists, none of which held records. Contacts lose only their links to the roster
+
 ## 0.3.24 — 2026-12-11
 
 ### Changed
