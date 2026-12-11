@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A timesheet's day total ("5 of 7 h worked · Thu 3 Dec") counts sheets saved since the form was last open. It is fetched again each time the form is opened or reloaded; before, a form opened earlier in the session kept the hours it first saw
+
 ## 0.3.21 — 2026-12-11
 
 ### Changed
