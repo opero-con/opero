@@ -7,6 +7,7 @@
 - A task line in a timesheet's Time Logs no longer shows an overrun: Left stops at 0 h, Allocated is the task's full allocation for the month and Used is all hours on it, so a task with 4 h allocated and 6 h used reads "Left 0 h · Allocated 4 h · Used 6 h". Overruns are the Task's to report
 - The button on a Project Rate Factor (Activity Type) reads Personnel Rates instead of Activity Cost per Employee
 - The Time Budget table on a Task gives its fixed columns only the width their headers need (Personnel 160 px, Budget 72, Allocated 88, Overrun 78, about 400 px in all instead of up to 510), which still stay in place while the months scroll, and leaves the rest of the width to the months
+- Opero no longer sets how Tasks are named; reyal_core names them by year, such as Task-261
 
 ### Fixed
 
