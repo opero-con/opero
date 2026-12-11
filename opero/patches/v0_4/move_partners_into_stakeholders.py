@@ -67,10 +67,24 @@ def insert_listing(stakeholder: str, section: str, values: dict) -> None:
 
 
 def move_partner(partner) -> None:
-	"""Merge into the stakeholder with the same slug, or become a stakeholder that keeps the partner ID."""
+	"""Merge into the stakeholder with the same slug, or become a stakeholder that keeps the partner ID.
+
+	A partner whose slug already has a Partners listing is a duplicate of the same website file;
+	the first one moved keeps the listing.
+	"""
 	target = matching_stakeholder(partner.partner_name)
-	if target:
-		doc = frappe.get_doc("Stakeholder", target)
+	doc = frappe.get_doc("Stakeholder", target) if target else None
+	if not (doc and doc.get_listing("Partners")):
+		doc = save_partner_stakeholder(doc, partner)
+	frappe.db.set_value(
+		"File",
+		{"attached_to_doctype": "Partner", "attached_to_name": partner.name},
+		{"attached_to_doctype": "Stakeholder", "attached_to_name": doc.name},
+	)
+
+
+def save_partner_stakeholder(doc, partner):
+	if doc:
 		doc.website = doc.website or partner.url
 		doc.logo = doc.logo or partner.logo
 	else:
@@ -85,17 +99,13 @@ def move_partner(partner) -> None:
 	# Keep the partner's website status as it is; nothing new is queued for deploy.
 	frappe.flags.opero_site_syncing = True
 	try:
-		if target:
-			doc.save(ignore_permissions=True)
-		else:
+		if doc.is_new():
 			doc.insert(ignore_permissions=True, set_name=partner.name)
+		else:
+			doc.save(ignore_permissions=True)
 	finally:
 		frappe.flags.opero_site_syncing = previous_syncing
-	frappe.db.set_value(
-		"File",
-		{"attached_to_doctype": "Partner", "attached_to_name": partner.name},
-		{"attached_to_doctype": "Stakeholder", "attached_to_name": doc.name},
-	)
+	return doc
 
 
 def matching_stakeholder(partner_name: str) -> str | None:
