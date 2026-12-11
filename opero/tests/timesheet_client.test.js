@@ -255,13 +255,13 @@ test("each task shows its month's Allocated, Used and Left on a second line", as
 	assert.equal(form.dashboardSections.length, 0);
 });
 
-test("a task over its allocation shows the overrun in red", async () => {
+test("a task over its allocation shows 0 h left and the full allocation", async () => {
 	const form = await loadBalances([balance({ allocated: 4, current: 3, remaining: -2 })]);
 	await form.refresh();
 
 	assert.match(
 		form.taskCell(form.frm.doc.time_logs[0]),
-		/^<a>TASK-1<\/a><div class="opero-task-balance"><span class="text-danger">2 h over<\/span> · Allocated 4 h · Used 6 h<\/div>$/
+		/^<a>TASK-1<\/a><div class="opero-task-balance">Left 0 h · Allocated 4 h · Used 6 h<\/div>$/
 	);
 });
 

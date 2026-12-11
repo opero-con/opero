@@ -188,15 +188,10 @@ function task_balance_html(doc) {
 	return `<div class="opero-task-balance${sheet.pending ? " is-updating" : ""}">${line}</div>`;
 }
 
-// Used is the hours on submitted and approved sheets plus this sheet's, so Left = Allocated - Used.
+// Used is the hours on submitted and approved sheets plus this sheet's. Left stops at 0; the Task reports overruns.
 function balance_line(balance) {
-	const left = round_hours(balance.remaining);
-	const left_text =
-		left >= 0
-			? __("Left {0}", [format_hours(left)])
-			: `<span class="text-danger">${__("{0} over", [format_hours(-left)])}</span>`;
 	return [
-		left_text,
+		__("Left {0}", [format_hours(Math.max(0, round_hours(balance.remaining)))]),
 		__("Allocated {0}", [format_hours(balance.allocated)]),
 		__("Used {0}", [format_hours(balance.submitted + balance.current)]),
 	].join(" · ");
