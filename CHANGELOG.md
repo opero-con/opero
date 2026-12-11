@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Stakeholders have an optional Short Name for the acronym or name an organization is known by, such as EXWASCO. Link fields and the Stakeholder list search by it and show it beside the full name
+
 ### Removed
 
 - The WASH Personnel consultant roster, with its Expert Profile table and the WASH Expertise Area and WASH Competency Category lists, none of which held records. Contacts lose only their links to the roster
