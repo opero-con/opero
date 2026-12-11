@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A Task's Expected Time is shown as Total Budget, read-only, where Total Allocated was, and always holds the Time Budget total, so the project overview's Hours Logged card compares approved hours with the budget ("46% of 150 h expected"). Like Total Allocated before it, it reads in days when the project's budget unit is days. Migrating fills it for existing tasks, replacing any Expected Time typed in by hand
+- The Task's Logged Hours is labelled Used (Approved), since it counts approved timesheets only, and follows the hours/days switch alongside Total Budget
+
+### Removed
+
+- The Task's Total Allocated field and its database column, with the unused columns its earlier names and the removed Total Allocated Days left behind. The Time Budget table's Total row still shows the hours allocated, and the project's Allocated Hours is unchanged
+
 ## 0.3.22 — 2026-12-11
 
 ### Fixed
