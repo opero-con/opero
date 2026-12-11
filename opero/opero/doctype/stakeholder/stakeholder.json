@@ -12,7 +12,9 @@
  "engine": "InnoDB",
  "field_order": [
   "basic_info",
-  "enterprise_name",
+  "stakeholder_name",
+  "stakeholder_kind",
+  "stakeholder_types",
   "wash_category",
   "column_break_4",
   "status",
@@ -24,10 +26,10 @@
   "column_break_10",
   "contact_html",
   "primary_address_and_contact",
-  "enterprise_primary_address",
+  "stakeholder_primary_address",
   "primary_address",
   "column_break_14",
-  "enterprise_primary_contact",
+  "stakeholder_primary_contact",
   "mobile_no",
   "email_id",
   "website_tab",
@@ -46,13 +48,31 @@
   },
   {
    "bold": 1,
-   "fieldname": "enterprise_name",
+   "fieldname": "stakeholder_name",
    "fieldtype": "Data",
    "in_global_search": 1,
    "in_list_view": 1,
-   "label": "Enterprise Name",
+   "label": "Stakeholder Name",
    "reqd": 1,
    "search_index": 1
+  },
+  {
+   "default": "Organization",
+   "fieldname": "stakeholder_kind",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Kind",
+   "options": "Organization\nIndividual",
+   "reqd": 1
+  },
+  {
+   "fieldname": "stakeholder_types",
+   "fieldtype": "Table MultiSelect",
+   "in_list_view": 1,
+   "label": "Types",
+   "options": "Stakeholder Type Detail",
+   "reqd": 1
   },
   {
    "fieldname": "wash_category",
@@ -75,7 +95,9 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Identified\nOnboarded\nActive Support\nGraduated\nDormant"
+   "options": "Identified\nOnboarded\nActive Support\nGraduated\nDormant",
+   "depends_on": "eval:(doc.stakeholder_types || []).some((row) => row.stakeholder_type === \"Enterprise\")",
+   "description": "Enterprise lifecycle."
   },
   {
    "fieldname": "website",
@@ -119,7 +141,7 @@
    "label": "Primary Address and Contact"
   },
   {
-   "fieldname": "enterprise_primary_address",
+   "fieldname": "stakeholder_primary_address",
    "fieldtype": "Link",
    "label": "Primary Address",
    "options": "Address"
@@ -135,7 +157,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "enterprise_primary_contact",
+   "fieldname": "stakeholder_primary_contact",
    "fieldtype": "Link",
    "label": "Primary Contact",
    "options": "Contact"
@@ -157,7 +179,8 @@
   {
    "fieldname": "website_tab",
    "fieldtype": "Tab Break",
-   "label": "Website"
+   "label": "Website",
+   "depends_on": "eval:(doc.stakeholder_types || []).some((row) => row.stakeholder_type === \"Enterprise\")"
   },
   {
    "default": "0",
@@ -208,10 +231,10 @@
  "issingle": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-09-25 10:00:00.000000",
+ "modified": "2026-12-11 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
- "name": "Enterprise",
+ "name": "Stakeholder",
  "naming_rule": "Random",
  "owner": "Administrator",
  "permissions": [
@@ -245,7 +268,7 @@
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
- "title_field": "enterprise_name",
+ "title_field": "stakeholder_name",
  "track_changes": 1,
  "max_attachments": 0,
  "quick_entry": 1,
@@ -261,5 +284,6 @@
  "has_web_view": 0,
  "make_attachments_public": 0,
  "show_name_in_global_search": 0,
- "show_preview_popup": 0
+ "show_preview_popup": 0,
+ "search_fields": "stakeholder_kind"
 }

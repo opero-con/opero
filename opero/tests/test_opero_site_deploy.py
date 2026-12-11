@@ -100,7 +100,7 @@ class TestOperoSitePublish(FrappeTestCase):
 		frappe.db.set_value(
 			"Employee", {"slug": ["is", "set"]}, {"show_on_website": 0, "website_status": "Draft"}
 		)
-		frappe.db.delete("Enterprise")
+		frappe.db.delete("Stakeholder")
 		clear_pending_cache()
 		for name in ("Home Page", "Privacy policy", "Site Settings"):
 			frappe.db.set_value(name, name, "status", "Published", update_modified=False)
@@ -630,7 +630,7 @@ class TestOperoSitePublish(FrappeTestCase):
 			self.assertFalse(frappe.get_meta(doctype).has_field("show_on_website"), doctype)
 		self.assertTrue(frappe.get_meta("Publication").has_field("show_on_website"))
 		self.assertTrue(frappe.get_meta("Employee").has_field("show_on_website"))
-		self.assertTrue(frappe.get_meta("Enterprise").has_field("show_on_website"))
+		self.assertTrue(frappe.get_meta("Stakeholder").has_field("show_on_website"))
 		self.assertTrue(frappe.get_meta("Partner").has_field("show_on_website"))
 
 	def test_always_on_published_save_queues_to_update(self):
@@ -671,8 +671,9 @@ class TestOperoSitePublish(FrappeTestCase):
 	def test_enterprise_show_on_website_queues_content_path(self):
 		doc = frappe.get_doc(
 			{
-				"doctype": "Enterprise",
-				"enterprise_name": "Gasia Poa Test",
+				"doctype": "Stakeholder",
+				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_name": "Gasia Poa Test",
 				"status": "Active Support",
 				"sort_order": 10,
 				"show_on_website": 1,
@@ -692,7 +693,7 @@ class TestOperoSitePublish(FrappeTestCase):
 				"active": True,
 			},
 		)
-		self.assertFalse(frappe.get_meta("Enterprise").has_field("slug"))
+		self.assertFalse(frappe.get_meta("Stakeholder").has_field("slug"))
 		files, _keep = collect_content_plan()
 		self.assertIn("content/enterprises/gasia-poa-test.md", dict(files))
 		frontmatter = parse_frontmatter(dict(files)["content/enterprises/gasia-poa-test.md"])
@@ -832,12 +833,17 @@ class TestOperoSitePublish(FrappeTestCase):
 
 	def test_content_label_for_enterprise_matches_by_slug_not_name(self):
 		frappe.get_doc(
-			{"doctype": "Enterprise", "enterprise_name": "Acme Water Ltd", "show_on_website": 1}
+			{
+				"doctype": "Stakeholder",
+				"stakeholder_name": "Acme Water Ltd",
+				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"show_on_website": 1,
+			}
 		).insert(ignore_permissions=True)
 		label = content_label_for("content/enterprises/acme-water-ltd.md")
 		self.assertEqual(label["title"], "Acme Water Ltd")
 		self.assertEqual(label["group"], "Enterprises")
-		self.assertEqual(label["doctype"], "Enterprise")
+		self.assertEqual(label["doctype"], "Stakeholder")
 		self.assertIsNotNone(label["docname"])
 
 
@@ -866,7 +872,7 @@ class TestOperoSitePublishMedia(FrappeTestCase):
 	def setUp(self):
 		frappe.db.delete("Publication")
 		clear_website_test_employees()
-		frappe.db.delete("Enterprise")
+		frappe.db.delete("Stakeholder")
 		load_files(
 			{
 				"content/settings/general.md": SETTINGS_MD,
@@ -1031,12 +1037,13 @@ class TestOperoSitePublishMedia(FrappeTestCase):
 
 		doc = frappe.get_doc(
 			{
-				"doctype": "Enterprise",
-				"enterprise_name": "Gasia Poa",
+				"doctype": "Stakeholder",
+				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_name": "Gasia Poa",
 				"show_on_website": 1,
 			}
 		).insert(ignore_permissions=True)
-		file_doc = save_file("gasia-poa.png", b"fake-png-bytes", "Enterprise", doc.name, is_private=0)
+		file_doc = save_file("gasia-poa.png", b"fake-png-bytes", "Stakeholder", doc.name, is_private=0)
 		doc.logo = file_doc.file_url
 		doc.save(ignore_permissions=True)
 		repo_path = f"media/enterprises/{file_doc.file_name}"

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Enterprise becomes Stakeholder, which records every organization and individual Opero works with. Each stakeholder is an Organization or an Individual and has one or more types, such as Enterprise, Utility or Funder, kept in the new Stakeholder Type list. Existing enterprises keep their IDs, contacts, addresses and logos and get the type Enterprise; new stakeholders get IDs starting with S
+- The lifecycle Status and the Website tab show only for stakeholders of type Enterprise, and only those publish to the website's enterprises, which is otherwise unchanged. An enterprise that is on the website keeps the Enterprise type until it has been unpublished and deployed
+
 ## 0.3.23 — 2026-12-11
 
 ### Changed

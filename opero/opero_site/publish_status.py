@@ -13,9 +13,9 @@ QUEUED = (TO_PUBLISH, TO_UPDATE, TO_UNPUBLISH)
 ON_SITE = (TO_PUBLISH, TO_UPDATE, PUBLISHED)
 LIVE = (TO_UPDATE, PUBLISHED, TO_UNPUBLISH)
 ALWAYS_ON_SITE = frozenset({"Home Page", "Our Work", "Privacy policy", "Site Settings"})
-# CRM Enterprise keeps `status` for Identified/Onboarded/...; publish sync uses website_status.
+# Stakeholder keeps `status` for the enterprise lifecycle; publish sync uses website_status.
 PUBLISH_STATUS_FIELD = {
-	"Enterprise": "website_status",
+	"Stakeholder": "website_status",
 	"Employee": "website_status",
 	"Partner": "website_status",
 }

@@ -98,7 +98,7 @@ test("every site DocType displays its own pending ribbon", async () => {
 			"blue",
 		],
 		[
-			"Enterprise",
+			"Stakeholder",
 			{ website_status: "To publish" },
 			/Deploy to publish this on the website/,
 			"blue",

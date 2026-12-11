@@ -52,7 +52,7 @@ class TestWebsitePublicationAccess(FrappeTestCase):
 			"Employee",
 			"Timesheet",
 			"Project",
-			"Enterprise",
+			"Stakeholder",
 			"Sales Invoice",
 			"Payment Entry",
 			"Site Settings",
