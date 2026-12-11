@@ -21,7 +21,7 @@ repos:
   # Secrets (rules in .gitleaks.toml), real-site identifiers and tool attribution, from repokit.
   # Identifier patterns stay private in ~/.config/identifiers/opero (see Real-site data in CLAUDE.md).
   - repo: https://github.com/pnwilly/repokit
-    rev: 7f9a94a7e56dff604920525d690ff73b02aed1dc
+    rev: 540526fa74e5d2bbf521915a2477554beb34cc2b
     hooks:
       - id: secrets
       - id: identifiers

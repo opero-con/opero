@@ -21,6 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: pnwilly/repokit/actions/notify@7f9a94a7e56dff604920525d690ff73b02aed1dc
+      - uses: pnwilly/repokit/actions/notify@540526fa74e5d2bbf521915a2477554beb34cc2b
         with:
           login: pnwilly
