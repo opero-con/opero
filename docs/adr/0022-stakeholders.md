@@ -30,4 +30,4 @@ ERPNext's Customer and Supplier do not fit: the relationship is not buying or se
 - The rename touches website publishing, loading from the website, the Website Enterprises page, the form script, workspace links and tests; a patch migrates the DocType and sets the Enterprise type.
 - Organization names that exist only as a Contact's free-text company are not converted automatically; they are created as stakeholders through data import.
 - Statuses for non-enterprise types are deferred until there is a need for them.
-- WASH Personnel stays a separate consultant roster; a person can be both a Contact of a stakeholder and WASH Personnel.
+- WASH Personnel stays a separate consultant roster; a person can be both a Contact of a stakeholder and WASH Personnel. (Later dropped: the roster was never used, so WASH Personnel and the lists only it used were removed. A consultant can be an Individual stakeholder.)

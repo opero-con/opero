@@ -89,7 +89,6 @@ doctype_js = {
 	"Timesheet": "public/js/custom/timesheet.js",
 	"Travel Request": "public/js/custom/travel_request.js",
 	"WASH Category": "public/js/custom/wash_category.js",
-	"WASH Personnel": "public/js/custom/wash_personnel.js",
 	"Work Hours Summary": "public/js/custom/work_hours_summary.js",
 	"Deploy Center": [
 		"public/js/opero_site_deploy_history.js",
