@@ -124,7 +124,7 @@ No `--no-verify`. No co-author lines — never add `Co-Authored-By` or any AI to
 
 Releases follow repokit's [Release cadence](https://github.com/pnwilly/repokit#release-cadence): at most one a day.
 
-- Every PR adds its notes to `CHANGELOG.md` under `## Unreleased` (`### Added`, `### Changed`, `### Fixed`).
+- Every PR adds its notes to `CHANGELOG.md` under `## Unreleased` (`### Added`, `### Changed`, `### Removed`, `### Fixed`).
 - The last PR to merge on a day with unreleased work ends with `bump: version X`. A second release the same day is only for a fix to a production blocker.
 - The bump commit sets `__version__` and renames `## Unreleased` to `## X — <date>`. Each version number is used once.
 - Keep the bump last: when work is added to the PR after it, rebase the bump to the end and push with `--force-with-lease`, only before merge. Check the PR is still open (`gh pr view <n> --json state`) immediately before pushing to it, and confirm it merged before deleting its branch.
