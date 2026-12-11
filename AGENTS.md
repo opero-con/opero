@@ -73,7 +73,7 @@ Merge the PR on GitHub, then delete the feature branch (remotely and locally).
 - Pull request titles must align with the branch naming convention in `CONTRIBUTING.md`.
 - If the branch uses `feat/`, `fix/`, `chore/`, or `refactor/`, use the same change type in the PR title, for example `fix/login-timeout` -> `fix: prevent login timeout loop`.
 - After `gh pr create` or `gh pr edit`, run `gh pr view --json title,body` and strip any injected footer before finishing.
-- `.github/workflows/sanitize-pr.yml` strips tool-name footers and `Co-authored-by` trailers from PR title/body, and fails if commit messages still contain them.
+- The PR text workflow (repokit's `attribution` action) strips tool-name footers and `Co-authored-by` trailers from PR title/body, and fails if commit messages still contain them.
 
 ## Public site
 
@@ -88,7 +88,7 @@ This repository is public. Anything pushed, even to a branch, should be treated 
 
 - Never commit tokens, keys, passwords, `site_config.json` values, or `.env` files. Credentials live in Password fields or site config on the site.
 - Never commit real bank or payment data: no real Wise (or other provider) API responses, statements, exports, IBANs, account numbers, counterparty names, or amounts. Tests and docs use made-up data and the example IBANs allowed in `.gitleaks.toml`.
-- gitleaks enforces this with `.gitleaks.toml`: the pre-commit hook blocks the commit, and the `secrets` CI job scans the full history. GitHub secret scanning and push protection are on for the repository.
+- gitleaks enforces this with `.gitleaks.toml`: repokit's `secrets` pre-commit hook blocks the commit, and the `secrets` job in the Checks workflow scans the full history. GitHub secret scanning and push protection are on for the repository.
 - Never bypass the checks (`--no-verify`, allowlisting a real value). If a real value is committed, stop and tell the repo owner before pushing; once pushed, treat the credential as exposed and rotate it.
 
 ---
@@ -101,7 +101,7 @@ Keep anything that identifies a real site's people, companies or records out of 
 - Allowed: the organisation's own public name and website URL where code needs them.
 - Use invented stand-ins: made-up names, `example.com` or `*.test` addresses, placeholder IDs. Describe bugs by behaviour ("timesheets on projects that do not track costs could not be submitted"), not by the record or customer that hit them. Real record links go in chat only.
 - Data that a site needs at runtime belongs on the site (records, Select options set through Customize Form), not in the app.
-- `.github/scripts/check_identifiers.py` enforces this from a private pattern list that is never committed: locally from `~/.config/opero/identifiers` through the pre-commit and commit-msg hooks (`pre-commit install` sets up both), and in CI from the `IDENTIFIER_PATTERNS` secret on every PR's changes, commit messages, title and body. It prints only locations. Add a pattern to both when a new identifier turns up.
+- repokit's `identifiers` check enforces this from a private pattern list that is never committed: locally from `~/.config/identifiers/opero` through the pre-commit and commit-msg hooks (`pre-commit install` sets up both), and in CI from the `IDENTIFIER_PATTERNS` secret on every PR's changes, commit messages, title and body. It prints only locations. Add a pattern to both when a new identifier turns up.
 - If one is found after pushing, rewrite the unmerged commits and edit the PR or release text; merged history can only be purged by GitHub Support, so tell the repo owner.
 
 ---
@@ -122,20 +122,19 @@ No `--no-verify`. No co-author lines — never add `Co-Authored-By` or any AI to
 
 `opero/__init__.py` (`__version__`) tracks the last git tag. Stay on the `0.x.y` patch track. Desk asset URLs cache-bust on this version, so a deploy picks up new JS/CSS only when the version changed.
 
-Releases go out in batches, never one per PR by default:
+Releases follow repokit's [Release cadence](https://github.com/pnwilly/repokit#release-cadence): at most one a day.
 
 - Every PR adds its notes to `CHANGELOG.md` under `## Unreleased` (`### Added`, `### Changed`, `### Fixed`).
-- Before a PR merges, add `bump: version X` as its **last** commit when, counting the PR's own changes, any of these holds since the last tag: about 200 changed code lines (tests, Markdown and `opero/data` excluded); a new entry in `opero/patches.txt` (a patch only takes effect on deploy); a fix someone is waiting for in production; the end of the working day with anything unreleased.
-- One bump is one version and one tag, however large the batch: 800 changed lines is still a single release, not four.
+- The last PR to merge on a day with unreleased work ends with `bump: version X`. A second release the same day is only for a fix to a production blocker.
 - The bump commit sets `__version__` and renames `## Unreleased` to `## X — <date>`. Each version number is used once.
 - Keep the bump last: when work is added to the PR after it, rebase the bump to the end and push with `--force-with-lease`, only before merge. Check the PR is still open (`gh pr view <n> --json state`) immediately before pushing to it, and confirm it merged before deleting its branch.
 
-The Quality workflow's **Report unreleased changes** step writes the unreleased code lines, new patches and verdict to the job summary; it never fails the build.
+The Checks workflow's **release-status** job writes the unreleased code lines, new patches and verdict to the job summary; it never fails the build.
 
 When a push to `main` changes `__version__`, the **Tag Release** workflow creates the lightweight tag `v<version>`. GitHub Releases stay under the repo owner's account, never the workflow's; the workflow summary prints the command:
 
 ```bash
-gh release create v<version> --title "v<version>" --notes "$(python .github/scripts/release_status.py --notes <version>)"
+gh release create v<version> --title "v<version>" --notes "$(uvx --from git+https://github.com/pnwilly/repokit repokit-release --notes <version>)"
 ```
 
 If the workflow could not tag, tag the merge commit by hand (`git tag v<version> <sha>` and `git push origin v<version>`) and fix its permissions.

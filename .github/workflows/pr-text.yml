@@ -1,0 +1,31 @@
+# Separate from Checks, so editing the title or body re-checks the text without rerunning the code checks.
+name: PR text
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-text-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  identifiers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: pnwilly/repokit/actions/identifiers@7f9a94a7e56dff604920525d690ff73b02aed1dc
+        with:
+          patterns: ${{ secrets.IDENTIFIER_PATTERNS }}
+
+  attribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: pnwilly/repokit/actions/attribution@7f9a94a7e56dff604920525d690ff73b02aed1dc
