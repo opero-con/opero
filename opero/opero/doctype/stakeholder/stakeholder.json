@@ -13,6 +13,7 @@
  "field_order": [
   "basic_info",
   "stakeholder_name",
+  "short_name",
   "stakeholder_kind",
   "stakeholder_types",
   "wash_category",
@@ -52,6 +53,15 @@
    "in_list_view": 1,
    "label": "Stakeholder Name",
    "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "description": "Acronym or name the organization is known by, such as EXWASCO",
+   "fieldname": "short_name",
+   "fieldtype": "Data",
+   "in_global_search": 1,
+   "in_list_view": 1,
+   "label": "Short Name",
    "search_index": 1
   },
   {
@@ -211,7 +221,7 @@
  "issingle": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-12-11 18:00:00.000000",
+ "modified": "2026-12-11 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Stakeholder",
@@ -265,5 +275,5 @@
  "make_attachments_public": 0,
  "show_name_in_global_search": 0,
  "show_preview_popup": 0,
- "search_fields": "stakeholder_kind"
+ "search_fields": "short_name,stakeholder_kind"
 }

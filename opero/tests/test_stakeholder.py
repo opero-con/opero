@@ -1,4 +1,5 @@
 import frappe
+from frappe.desk.search import search_link
 from frappe.tests.utils import FrappeTestCase
 
 from opero.opero.doctype.stakeholder.stakeholder import get_stakeholder_primary
@@ -30,6 +31,12 @@ class TestStakeholder(FrappeTestCase):
 				**fields,
 			}
 		).insert()
+
+	def test_link_search_finds_a_stakeholder_by_short_name(self):
+		doc = self.make_stakeholder(self.prefix + " Valley Water", ("Utility",), short_name="EXVAWASCO")
+		results = search_link("Stakeholder", "EXVAWASCO")
+		match = next(result for result in results if result["value"] == doc.name)
+		self.assertIn("EXVAWASCO", match["description"])
 
 	def test_logo_is_the_native_form_image(self):
 		meta = frappe.get_meta("Stakeholder")
