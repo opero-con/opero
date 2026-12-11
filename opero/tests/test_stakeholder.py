@@ -214,6 +214,15 @@ class TestStakeholder(FrappeTestCase):
 		self.assertFalse(frappe.db.exists("Stakeholder", "P99994"))
 		self.assertEqual([row.section for row in moved.website_listings], ["Partners"])
 
+	def test_website_roles_cannot_be_renamed_or_deleted(self):
+		with self.assertRaises(frappe.ValidationError):
+			frappe.rename_doc("Stakeholder Role", "Partner", self.prefix)
+		with self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc("Stakeholder Role", "Enterprise")
+		other = frappe.get_doc({"doctype": "Stakeholder Role", "stakeholder_role": self.prefix}).insert()
+		frappe.rename_doc("Stakeholder Role", other.name, f"{self.prefix} Funder")
+		self.assertTrue(frappe.db.exists("Stakeholder Role", f"{self.prefix} Funder"))
+
 	def test_patch_gives_stakeholders_without_a_role_the_enterprise_role(self):
 		stakeholder = self.make_stakeholder(self.prefix)
 		frappe.db.delete("Stakeholder Role Detail", {"parent": stakeholder.name})
