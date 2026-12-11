@@ -10,6 +10,7 @@ from opero.mailing import confirmation as confirm_api
 from opero.mailing import membership as m
 from opero.mailing.filters import export_rows
 from opero.mailing.overrides import add_subscribers
+from opero.patches.v0_4 import link_existing_mailing_members_to_contacts
 
 
 class TestMailingLists(FrappeTestCase):
@@ -48,6 +49,27 @@ class TestMailingLists(FrappeTestCase):
 		newsletter = frappe.new_doc("Newsletter")
 		newsletter.append("email_group", {"email_group": self.a.name})
 		self.assertIn(self.email, newsletter.get_recipients())
+
+	def test_members_link_to_their_contact_however_they_are_added(self):
+		c = self.contact(self.email, [self.a.name])
+		self.assertEqual(self.member().custom_contact, c.name)
+		other = self.contact("other-" + self.email)
+		add_subscribers(self.a.name, other.email_id)
+		self.assertEqual(self.member(email=other.email_id).custom_contact, other.name)
+
+	def test_deleting_a_contact_keeps_the_member_and_moves_its_link(self):
+		first = self.contact(self.email, [self.a.name])
+		second = self.contact(self.email)
+		frappe.delete_doc("Contact", first.name)
+		self.assertEqual(self.member().custom_contact, second.name)
+		frappe.delete_doc("Contact", second.name)
+		self.assertIsNone(self.member().custom_contact)
+
+	def test_patch_links_members_added_before_the_fix(self):
+		c = self.contact(self.email, [self.a.name])
+		frappe.db.set_value(m.MEMBER, self.member().name, "custom_contact", None)
+		link_existing_mailing_members_to_contacts.execute()
+		self.assertEqual(self.member().custom_contact, c.name)
 
 	def test_member_can_be_added_by_selecting_contact(self):
 		contact = self.contact(self.email)

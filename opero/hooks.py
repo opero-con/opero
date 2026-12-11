@@ -236,6 +236,7 @@ doc_events = {
 	"Contact": {
 		"validate": "opero.mailing.membership.contact_validate",
 		"on_update": "opero.mailing.membership.contact_updated",
+		"on_trash": "opero.mailing.membership.contact_removed",
 	},
 	"Email Group Member": {
 		"validate": "opero.mailing.membership.member_validate",

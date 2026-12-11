@@ -16,6 +16,10 @@
 
 - The WASH Personnel consultant roster, with its Expert Profile table and the WASH Expertise Area and WASH Competency Category lists, none of which held records. Contacts lose only their links to the roster
 
+### Fixed
+
+- Mailing list members link to their Contact however they were added (from the Contact, by adding an address to the list, or by import), and existing members are linked on update. Deleting a Contact keeps its subscriptions and moves the link to another Contact with the same email
+
 ## 0.3.24 — 2026-12-11
 
 ### Changed

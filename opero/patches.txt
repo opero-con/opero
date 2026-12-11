@@ -200,3 +200,4 @@ opero.patches.v0_4.show_task_total_budget
 opero.patches.v0_4.split_stakeholder_types_into_roles
 opero.patches.v0_4.move_partners_into_stakeholders
 opero.patches.v0_4.drop_wash_personnel
+opero.patches.v0_4.link_existing_mailing_members_to_contacts
