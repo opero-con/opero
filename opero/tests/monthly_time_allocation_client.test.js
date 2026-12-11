@@ -11,6 +11,7 @@ function loadForm(capacity) {
 	let visible = false;
 	let title = "";
 	let sectionTitle = "";
+	let query;
 	const hidden = new Set();
 	let sections = 0;
 	let calls = 0;
@@ -87,6 +88,9 @@ function loadForm(capacity) {
 			if (show) hidden.delete(fieldname);
 			else hidden.add(fieldname);
 		},
+		set_query(fieldname, get_query) {
+			query = { fieldname, get_query };
+		},
 		dashboard: {
 			parent: { find: () => content },
 			add_section(_, value) {
@@ -107,6 +111,7 @@ function loadForm(capacity) {
 		visible: () => visible,
 		title: () => title,
 		sectionTitle: () => sectionTitle,
+		query: () => query,
 		hidden,
 		sections: () => sections,
 		calls: () => calls,
@@ -166,6 +171,18 @@ test("the form hides Company", async () => {
 	const form = loadForm(capacity);
 	await form.events.refresh(form.frm);
 	assert.equal(form.hidden.has("company"), true);
+});
+
+test("Task offers only tasks budgeted for the chosen person", () => {
+	const form = loadForm(capacity);
+	form.events.setup(form.frm);
+	assert.equal(form.query().fieldname, "task");
+	assert.equal(
+		JSON.stringify(form.query().get_query().filters),
+		JSON.stringify([["Task Time Budget", "personnel", "=", "EMP-1"]])
+	);
+	form.frm.doc.employee = null;
+	assert.equal(JSON.stringify(form.query().get_query()), "{}");
 });
 
 test("an older response cannot overwrite a changed month", async () => {
