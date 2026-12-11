@@ -197,3 +197,4 @@ opero.patches.v0_4.shorten_timesheet_hours_help
 opero.patches.v0_4.fit_timesheet_log_columns
 opero.patches.v0_4.fill_empty_timesheet_start
 opero.patches.v0_4.show_task_total_budget
+opero.patches.v0_4.move_partners_into_stakeholders

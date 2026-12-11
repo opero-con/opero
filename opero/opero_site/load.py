@@ -9,12 +9,17 @@ from frappe import _
 from frappe.utils import cint, cstr, getdate
 from frappe.utils.file_manager import save_file
 
-from opero.opero.doctype.stakeholder.stakeholder import ENTERPRISE, enterprise_content_slug
+from opero.opero.doctype.stakeholder.stakeholder import (
+	WEBSITE_SECTIONS,
+	section_for_path,
+	stakeholder_content_slug,
+)
 from opero.opero_site.body_html import body_sections_to_html, paragraphs_to_html
 from opero.opero_site.cover_focal_point import CONTAIN, COVER
 from opero.opero_site.github import ContentRepo, GithubError
 from opero.opero_site.markdown import parse_frontmatter, same_managed_content, to_markdown
 from opero.opero_site.publish import (
+	LISTING,
 	clear_pending_cache,
 	content_label_for,
 	content_repo_from_conf,
@@ -213,57 +218,51 @@ def find_employee(slug: str, display_name: str = "") -> str | None:
 	return by_name[0] if by_name else None
 
 
-def apply_enterprise(doc, data: dict, slug: str):
-	active = data.get("active")
+def apply_listing(doc, section: str, data: dict, slug: str):
+	"""Give the stakeholder this section's type and listing, as the website file has it."""
 	# Keep an existing CRM name; only fill when creating or blank.
-	incoming = _text(data.get("name")) or slug
 	if not _text(doc.stakeholder_name):
-		doc.stakeholder_name = incoming
-	if not doc.is_enterprise:
-		doc.append("stakeholder_types", {"stakeholder_type": ENTERPRISE})
-	doc.sort_order = cint(data.get("order"))
-	if active is False:
-		doc.website_status = DRAFT
-		doc.show_on_website = 0
-	else:
-		doc.website_status = PUBLISHED
-		doc.show_on_website = 1
+		doc.stakeholder_name = _text(data.get("name")) or slug
+	stakeholder_type = WEBSITE_SECTIONS[section][0]
+	if stakeholder_type not in {row.stakeholder_type for row in doc.stakeholder_types}:
+		doc.append("stakeholder_types", {"stakeholder_type": stakeholder_type})
+	if section == "Partners" and _text(data.get("url")):
+		doc.website = _text(data.get("url"))
+	listing = doc.get_listing(section) or doc.append("website_listings", {"section": section})
+	listing.sort_order = cint(data.get("order"))
+	published = data.get("active") is not False
+	listing.website_status = PUBLISHED if published else DRAFT
+	listing.show_on_website = 1 if published else 0
 
 
-def find_enterprise(slug: str, display_name: str = "") -> str | None:
+def find_stakeholder(slug: str, display_name: str = "") -> str | None:
 	"""Match content to a Cubenet Stakeholder by derived slug or case-insensitive name."""
 	display = _text(display_name)
 	for row in frappe.get_all("Stakeholder", fields=["name", "stakeholder_name"]):
-		ename = _text(row.stakeholder_name)
-		if not ename:
+		name = _text(row.stakeholder_name)
+		if not name:
 			continue
-		if enterprise_content_slug(ename) == slug:
+		if stakeholder_content_slug(name) == slug:
 			return row.name
-		if display and ename.casefold() == display.casefold():
-			return row.name
-	return None
-
-
-def apply_partner(doc, data: dict):
-	active = data.get("active")
-	incoming = _text(data.get("name"))
-	if not _text(doc.partner_name):
-		doc.partner_name = incoming
-	doc.url = _text(data.get("url"))
-	doc.sort_order = cint(data.get("order"))
-	doc.website_status = DRAFT if active is False else PUBLISHED
-	doc.show_on_website = 0 if active is False else 1
-
-
-def find_partner(slug: str, display_name: str = "") -> str | None:
-	from opero.opero_site.doctype.partner.partner import partner_content_slug
-
-	display = _text(display_name)
-	for row in frappe.get_all("Partner", fields=["name", "partner_name"]):
-		name = _text(row.partner_name)
-		if partner_content_slug(name) == slug or (display and name.casefold() == display.casefold()):
+		if display and name.casefold() == display.casefold():
 			return row.name
 	return None
+
+
+def load_listing(section: str, path: str, text: str, repo: ContentRepo | None) -> bool:
+	"""Upsert the stakeholder behind one Enterprises or Partners file. False when it already matches."""
+	slug = slug_from_path(path)
+	data = parse_frontmatter(text)
+	name = find_stakeholder(slug, _text(data.get("name")))
+	doc = frappe.get_doc("Stakeholder", name) if name else frappe.new_doc("Stakeholder")
+	listing = None if doc.is_new() else doc.get_listing(section)
+	if listing and matches_website(listing, path, text):
+		return False
+	apply_listing(doc, section, data, slug)
+	doc.save(ignore_permissions=True)
+	if attach_content_logo(doc, _text(data.get("logo")), repo):
+		doc.save(ignore_permissions=True)
+	return True
 
 
 def attach_content_logo(doc, logo_path: str, repo: ContentRepo | None) -> bool:
@@ -407,10 +406,10 @@ def matches_website(doc, path: str, text: str) -> bool:
 	if doc.is_new():
 		return False
 	planned = doc.to_site_frontmatter()
-	if doc.doctype in ("Stakeholder", "Partner"):
+	if doc.doctype == LISTING:
 		incoming_logo = _text(parse_frontmatter(text).get("logo"))
 		if incoming_logo.lstrip("/").startswith("media/") and planned.get("logo"):
-			if local_portrait_attachment(doc, os.path.basename(incoming_logo)) == planned["logo"]:
+			if local_portrait_attachment(doc.stakeholder, os.path.basename(incoming_logo)) == planned["logo"]:
 				planned["logo"] = incoming_logo
 	if doc.doctype == "Employee":
 		incoming_image = _text(parse_frontmatter(text).get("image"))
@@ -533,39 +532,10 @@ def load_files(files: dict[str, str], repo: ContentRepo | None = None) -> dict[s
 				adopt_imported_portrait(doc)
 				doc.save(ignore_permissions=True)
 				counts["team"] += 1
-			elif path.startswith("content/enterprises/") and path.endswith(".md"):
-				slug = slug_from_path(path)
-				data = parse_frontmatter(text)
-				name = find_enterprise(slug, _text(data.get("name")))
-				if name:
-					doc = frappe.get_doc("Stakeholder", name)
-				else:
-					doc = frappe.new_doc("Stakeholder")
-				if matches_website(doc, path, text):
-					continue
-				apply_enterprise(doc, data, slug)
-				if doc.is_new():
-					doc.insert(ignore_permissions=True)
-				else:
-					doc.save(ignore_permissions=True)
-				if attach_content_logo(doc, _text(data.get("logo")), repo):
-					doc.save(ignore_permissions=True)
-				counts["enterprises"] += 1
-			elif path.startswith("content/partners/") and path.endswith(".md"):
-				slug = slug_from_path(path)
-				data = parse_frontmatter(text)
-				name = find_partner(slug, _text(data.get("name")))
-				doc = frappe.get_doc("Partner", name) if name else frappe.new_doc("Partner")
-				if matches_website(doc, path, text):
-					continue
-				apply_partner(doc, data)
-				if doc.is_new():
-					doc.insert(ignore_permissions=True)
-				else:
-					doc.save(ignore_permissions=True)
-				if attach_content_logo(doc, _text(data.get("logo")), repo):
-					doc.save(ignore_permissions=True)
-				counts["partners"] += 1
+			elif section_for_path(path) and path.endswith(".md"):
+				section = section_for_path(path)
+				if load_listing(section, path, text, repo):
+					counts[section.lower()] += 1
 	finally:
 		frappe.flags.opero_site_syncing = previous_syncing
 	return counts

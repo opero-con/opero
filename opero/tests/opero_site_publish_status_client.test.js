@@ -99,11 +99,21 @@ test("every site DocType displays its own pending ribbon", async () => {
 		],
 		[
 			"Stakeholder",
-			{ website_status: "To publish" },
+			{ website_listings: [{ section: "Enterprises", website_status: "To publish" }] },
 			/Deploy to publish this on the website/,
 			"blue",
 		],
-		["Partner", { website_status: "To unpublish" }, /Will be removed/, "orange"],
+		[
+			"Stakeholder",
+			{
+				website_listings: [
+					{ section: "Enterprises", website_status: "Published" },
+					{ section: "Partners", website_status: "To unpublish" },
+				],
+			},
+			/Will be removed/,
+			"orange",
+		],
 		["Home Page", { status: "To update" }, /Deploy to publish this on the website/, "blue"],
 		[
 			"Privacy policy",
@@ -169,7 +179,7 @@ test("status pills use the agreed colors", () => {
 	for (const [status, color] of Object.entries(colors)) {
 		const [label, indicator] = context.getPublishStatusIndicator(
 			{ website_status: status },
-			"Partner"
+			"Employee"
 		);
 		assert.equal(label, status);
 		assert.equal(indicator, color);
@@ -180,7 +190,10 @@ test("queued site records offer a Deploy button to deployers", async () => {
 	const { handlers } = loadPublishStatus("Published");
 	for (const [doctype, doc] of [
 		["Publication", { status: "To publish" }],
-		["Partner", { website_status: "To unpublish" }],
+		[
+			"Stakeholder",
+			{ website_listings: [{ section: "Partners", website_status: "To unpublish" }] },
+		],
 		["Privacy policy", { status: "To update" }],
 	]) {
 		const { frm, buttons } = makeForm(doctype, doc);
@@ -218,7 +231,10 @@ test("publication publisher sees only publication deployment and no Deploy Cente
 	const { handlers } = loadPublishStatus("Published", { canDeploy: false, publisher: true });
 	for (const [doctype, doc] of [
 		["Publication", { status: "To publish" }],
-		["Partner", { website_status: "To publish" }],
+		[
+			"Stakeholder",
+			{ website_listings: [{ section: "Partners", website_status: "To publish" }] },
+		],
 		["Privacy policy", { status: "To update" }],
 	]) {
 		const { frm, buttons, messages } = makeForm(doctype, doc);
@@ -237,4 +253,37 @@ test("publication publishing also requires publication write permission", async 
 	const { frm, buttons } = makeForm("Publication", { status: "To publish" });
 	await handlers.get("Publication").refresh(frm);
 	assert.deepEqual(buttons, []);
+});
+
+test("ticking Publish on a stakeholder listing queues that listing from its saved status", async () => {
+	const { context, handlers } = loadPublishStatus("Published");
+	const listings = [
+		{ name: "row-1", section: "Enterprises", website_status: "Published", show_on_website: 1 },
+		{ name: "row-2", section: "Partners", website_status: "Draft", show_on_website: 0 },
+	];
+	const { frm, messages } = makeForm("Stakeholder", { website_listings: listings });
+	frm.refresh_field = () => {};
+	await handlers.get("Stakeholder").refresh(frm);
+	context.locals = {
+		"Stakeholder Website Listing": { "row-1": listings[0], "row-2": listings[1] },
+	};
+
+	listings[1].show_on_website = 1;
+	handlers
+		.get("Stakeholder Website Listing")
+		.show_on_website(frm, "Stakeholder Website Listing", "row-2");
+	assert.equal(listings[1].website_status, "To publish");
+	assert.match(messages.at(-1)[0], /Deploy to publish this on the website/);
+
+	listings[1].show_on_website = 0;
+	handlers
+		.get("Stakeholder Website Listing")
+		.show_on_website(frm, "Stakeholder Website Listing", "row-2");
+	assert.equal(listings[1].website_status, "Draft");
+
+	listings[0].show_on_website = 0;
+	handlers
+		.get("Stakeholder Website Listing")
+		.show_on_website(frm, "Stakeholder Website Listing", "row-1");
+	assert.equal(listings[0].website_status, "To unpublish");
 });

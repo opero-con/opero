@@ -93,7 +93,7 @@
    "is_query_report": 0,
    "label": "Partners",
    "link_count": 0,
-   "link_to": "Partner",
+   "link_to": "Stakeholder",
    "link_type": "DocType",
    "onboard": 1,
    "type": "Link"
@@ -167,7 +167,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-09-27 18:00:00.000000",
+ "modified": "2026-12-11 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero Site",
  "name": "Site Content",
@@ -201,14 +201,14 @@
    "doc_view": "List",
    "label": "Enterprises",
    "link_to": "Stakeholder",
-   "stats_filter": "{\"show_on_website\":1}",
+   "stats_filter": "[[\"Stakeholder Type Detail\", \"stakeholder_type\", \"=\", \"Enterprise\"]]",
    "type": "DocType"
   },
   {
    "doc_view": "List",
    "label": "Partners",
-   "link_to": "Partner",
-   "stats_filter": "{\"show_on_website\":1}",
+   "link_to": "Stakeholder",
+   "stats_filter": "[[\"Stakeholder Type Detail\", \"stakeholder_type\", \"=\", \"Partner\"]]",
    "type": "DocType"
   },
   {

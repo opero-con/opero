@@ -375,7 +375,7 @@ class TestOperoSiteLoad(FrappeTestCase):
 		frappe.db.delete("Publication")
 		clear_website_test_employees()
 		frappe.db.delete("Stakeholder")
-		frappe.db.delete("Partner")
+		frappe.db.delete("Stakeholder Website Listing")
 
 	def test_parse_frontmatter_and_slug_from_path(self):
 		self.assertEqual(parse_frontmatter(TEAM_MD)["name"], "Anita Onyango")
@@ -383,12 +383,12 @@ class TestOperoSiteLoad(FrappeTestCase):
 		with self.assertRaises(ValueError):
 			parse_frontmatter("no frontmatter here")
 
-	def test_load_creates_standalone_partner(self):
+	def test_load_creates_a_partner_stakeholder(self):
 		counts = load_files(
 			{
 				"content/partners/practica-foundation.md": """---
 name: Practica Foundation
-url: https://www.practica.org
+url: https://www.practica.example
 order: 20
 active: true
 ---
@@ -396,10 +396,35 @@ active: true
 			}
 		)
 		self.assertEqual(counts["partners"], 1)
-		doc = frappe.get_last_doc("Partner", filters={"partner_name": "Practica Foundation"})
-		self.assertEqual(doc.website_status, "Published")
-		self.assertTrue(doc.show_on_website)
-		self.assertEqual(doc.sort_order, 20)
+		doc = frappe.get_last_doc("Stakeholder", filters={"stakeholder_name": "Practica Foundation"})
+		self.assertEqual([row.stakeholder_type for row in doc.stakeholder_types], ["Partner"])
+		self.assertEqual(doc.website, "https://www.practica.example")
+		listing = doc.get_listing("Partners")
+		self.assertEqual(
+			(listing.website_status, listing.show_on_website, listing.sort_order), ("Published", 1, 20)
+		)
+
+	def test_load_adds_the_partner_listing_to_an_existing_enterprise(self):
+		enterprise = frappe.get_doc(
+			{
+				"doctype": "Stakeholder",
+				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_name": "Acme Water",
+				"website_listings": [{"section": "Enterprises", "show_on_website": 1}],
+			}
+		).insert(ignore_permissions=True)
+		text = """---
+name: Acme Water
+order: 3
+active: false
+---
+"""
+		self.assertEqual(load_files({"content/partners/acme-water.md": text})["partners"], 1)
+		enterprise.reload()
+		self.assertEqual([row.section for row in enterprise.website_listings], ["Enterprises", "Partners"])
+		self.assertEqual(enterprise.get_listing("Enterprises").website_status, "To publish")
+		self.assertEqual(enterprise.get_listing("Partners").website_status, "Draft")
+		self.assertEqual(load_files({"content/partners/acme-water.md": text})["partners"], 0)
 
 	def test_load_maps_content_files_and_ignores_home_team(self):
 		member = make_website_employee("Anita Onyango", show_on_website=0)
@@ -656,9 +681,10 @@ logo: /media/enterprises/gasia-poa.png
 		self.assertEqual(counts["enterprises"], 1)
 		existing.reload()
 		self.assertEqual(existing.status, "Onboarded")
-		self.assertEqual(existing.website_status, "Published")
-		self.assertTrue(existing.show_on_website)
-		self.assertEqual(existing.sort_order, 10)
+		listing = existing.get_listing("Enterprises")
+		self.assertEqual(listing.website_status, "Published")
+		self.assertTrue(listing.show_on_website)
+		self.assertEqual(listing.sort_order, 10)
 		self.assertTrue(existing.logo.startswith("/files/") or existing.logo.startswith("/private/files/"))
 		self.assertEqual(frappe.db.count("Stakeholder", {"stakeholder_name": "Gasia Poa"}), 1)
 		files = {
@@ -690,9 +716,10 @@ logo: /media/enterprises/gasia-poa.png
 		)
 		self.assertEqual(load_files(files, repo=_Repo())["enterprises"], 1)
 		existing.reload()
-		self.assertEqual(existing.sort_order, 11)
+		listing = existing.get_listing("Enterprises")
+		self.assertEqual(listing.sort_order, 11)
 		text = files["content/enterprises/gasia-poa.md"]
 		with patch("frappe.core.doctype.file.file.File.exists_on_disk", return_value=False):
-			self.assertFalse(matches_website(existing, "content/enterprises/gasia-poa.md", text))
+			self.assertFalse(matches_website(listing, "content/enterprises/gasia-poa.md", text))
 		existing.logo = "/files/different-logo.png"
-		self.assertFalse(matches_website(existing, "content/enterprises/gasia-poa.md", text))
+		self.assertFalse(matches_website(listing, "content/enterprises/gasia-poa.md", text))

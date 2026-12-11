@@ -2,7 +2,6 @@
 
 import io
 import os
-from unittest.mock import patch
 
 import frappe
 from frappe.exceptions import ValidationError
@@ -31,27 +30,10 @@ def _png_bytes(image: Image.Image) -> bytes:
 class TestOperoSiteContent(FrappeTestCase):
 	def setUp(self):
 		frappe.db.delete("Publication")
-		frappe.db.delete("Partner")
 
 	def test_slugify_matches_content_filenames(self):
 		self.assertEqual(slugify("January 2025 Update"), "january-2025-update")
 		self.assertEqual(slugify("PuPu Pump Digest: Tackling Trash"), "pupu-pump-digest-tackling-trash")
-
-	def test_partner_uses_random_five_digit_id(self):
-		with patch(
-			"opero.opero_site.doctype.partner.partner.randbelow",
-			side_effect=[123, 123, 456],
-		):
-			first = frappe.get_doc({"doctype": "Partner", "partner_name": "First naming test"}).insert()
-			second = frappe.get_doc({"doctype": "Partner", "partner_name": "Second naming test"}).insert()
-
-		self.assertEqual(first.name, "P00123")
-		self.assertEqual(second.name, "P00456")
-
-	def test_partner_uses_partner_name_as_its_title(self):
-		meta = frappe.get_meta("Partner")
-		self.assertEqual(meta.title_field, "partner_name")
-		self.assertTrue(meta.show_title_field_in_link)
 
 	def test_expertise_fields_are_visible_in_the_child_table(self):
 		meta = frappe.get_meta("Pillar")
@@ -189,16 +171,21 @@ class TestOperoSiteContent(FrappeTestCase):
 	def test_partner_frontmatter_is_independent_from_homepage(self):
 		doc = frappe.get_doc(
 			{
-				"doctype": "Partner",
-				"partner_name": "Practica Foundation",
-				"url": "https://www.practica.org",
-				"show_on_website": 1,
-				"sort_order": 20,
+				"doctype": "Stakeholder",
+				"stakeholder_name": f"Practica Foundation {frappe.generate_hash(length=6)}",
+				"stakeholder_types": [{"stakeholder_type": "Partner"}],
+				"website": "https://www.practica.example",
+				"website_listings": [{"section": "Partners", "show_on_website": 1, "sort_order": 20}],
 			}
 		).insert(ignore_permissions=True)
 		self.assertEqual(
-			doc.to_site_frontmatter(),
-			{"name": "Practica Foundation", "url": "https://www.practica.org", "order": 20, "active": True},
+			doc.get_listing("Partners").to_site_frontmatter(),
+			{
+				"name": doc.stakeholder_name,
+				"url": "https://www.practica.example",
+				"order": 20,
+				"active": True,
+			},
 		)
 
 	def test_home_frontmatter_includes_hero_carousel(self):

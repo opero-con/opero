@@ -13,11 +13,10 @@ QUEUED = (TO_PUBLISH, TO_UPDATE, TO_UNPUBLISH)
 ON_SITE = (TO_PUBLISH, TO_UPDATE, PUBLISHED)
 LIVE = (TO_UPDATE, PUBLISHED, TO_UNPUBLISH)
 ALWAYS_ON_SITE = frozenset({"Home Page", "Our Work", "Privacy policy", "Site Settings"})
-# Stakeholder keeps `status` for the enterprise lifecycle; publish sync uses website_status.
+# Employee keeps `status` for HR; publish sync uses website_status.
 PUBLISH_STATUS_FIELD = {
-	"Stakeholder": "website_status",
 	"Employee": "website_status",
-	"Partner": "website_status",
+	"Stakeholder Website Listing": "website_status",
 }
 
 
@@ -40,9 +39,15 @@ def apply_publish_status(doc, *, default: str = DRAFT) -> None:
 	if doc.doctype in ALWAYS_ON_SITE:
 		_apply_always_on_site(doc, default=default)
 		return
-	field = publish_status_field(doc)
 	previous = None if doc.is_new() else doc.get_doc_before_save()
-	prev_status = cstr(previous.get(field)) if previous else ""
+	apply_publish_status_from(
+		doc, cstr(previous.get(publish_status_field(doc))) if previous else "", default=default
+	)
+
+
+def apply_publish_status_from(doc, prev_status: str, *, default: str = DRAFT) -> None:
+	"""Set the status from the Publish box, given the last saved status."""
+	field = publish_status_field(doc)
 	current = cstr(doc.get(field))
 	if current not in STATUSES:
 		current = prev_status if prev_status in STATUSES else default

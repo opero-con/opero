@@ -11,7 +11,7 @@ from opero.patches.v0_4 import (
 	add_time_allocation_manager_role,
 	adopt_publish_statuses,
 	make_rate_factors_project_owned,
-	rename_enterprise_to_stakeholder,
+	move_partners_into_stakeholders,
 	use_alternative_personnel_image,
 )
 
@@ -31,4 +31,4 @@ def after_install():
 	add_project_budget_unit.execute()
 	make_rate_factors_project_owned.execute()
 	add_time_allocation_manager_role.execute()
-	rename_enterprise_to_stakeholder.ensure_enterprise_type()
+	move_partners_into_stakeholders.ensure_website_types()

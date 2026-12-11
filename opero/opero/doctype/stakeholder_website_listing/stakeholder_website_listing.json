@@ -1,0 +1,62 @@
+{
+ "actions": [],
+ "creation": "2026-12-11 18:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "section",
+  "show_on_website",
+  "website_status",
+  "sort_order"
+ ],
+ "fields": [
+  {
+   "fieldname": "section",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Section",
+   "options": "Enterprises\nPartners",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "Takes effect on the next Deploy to website.",
+   "fieldname": "show_on_website",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Publish"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "website_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Website Status",
+   "options": "Draft\nTo publish\nTo update\nPublished\nTo unpublish",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "default": "10",
+   "description": "Lower numbers appear first in the section's logo conveyor.",
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Order"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-11 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Opero",
+ "name": "Stakeholder Website Listing",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}
