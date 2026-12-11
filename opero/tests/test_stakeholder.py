@@ -32,6 +32,15 @@ class TestStakeholder(FrappeTestCase):
 			}
 		).insert()
 
+	def test_a_trailing_limited_is_shortened_to_ltd_keeping_capitals(self):
+		mixed = self.make_stakeholder(self.prefix + " Example Water Company Limited", ("Utility",))
+		upper = self.make_stakeholder(self.prefix + " EXAMPLE PUMPS LIMITED (EP)", ("Utility",))
+		self.assertEqual(mixed.stakeholder_name, self.prefix + " Example Water Company Ltd")
+		self.assertEqual(upper.stakeholder_name, self.prefix + " EXAMPLE PUMPS LTD (EP)")
+		for name in (" Unlimited Water", " Limited Access Water Project", " Example Pumps Ltd"):
+			kept = self.make_stakeholder(self.prefix + name, ("Utility",))
+			self.assertEqual(kept.stakeholder_name, self.prefix + name)
+
 	def test_link_search_finds_a_stakeholder_by_short_name(self):
 		doc = self.make_stakeholder(self.prefix + " Valley Water", ("Utility",), short_name="EXVAWASCO")
 		results = search_link("Stakeholder", "EXVAWASCO")
