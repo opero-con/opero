@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Timesheet entries start at 08:30 again. HR Settings' Timesheet starts at was empty, and Frappe read the empty setting as midnight, so entries were placed from 00:00; the upgrade patch meant to fill in 08:30 missed it for the same reason. An empty setting now means 08:30, and a patch stores 08:30 where it is empty. Unapproved timesheets move to the new start the next time they are saved or approved; approved ones keep their times
+
 ## 0.3.19 — 2026-12-10
 
 ### Changed

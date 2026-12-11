@@ -33,10 +33,7 @@ class TestTimesheetSchedule(FrappeTestCase):
 		)
 		with (
 			patch("opero.events.timesheet.frappe.db.sql", return_value=[]),
-			patch(
-				"opero.events.timesheet.frappe.db.get_single_value",
-				side_effect=lambda dt, field: 7 if field == "standard_working_hours" else "08:30:00",
-			),
+			patch("opero.events.timesheet.get_work_day_start", return_value="08:30:00"),
 		):
 			generate_daily_times(doc)
 			generate_daily_times(doc)
