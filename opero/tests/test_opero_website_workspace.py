@@ -85,7 +85,7 @@ class TestOperoWebsiteWorkspace(FrappeTestCase):
 		self.assertEqual(enterprise_shortcut.doc_view, "List")
 		self.assertEqual(
 			json.loads(enterprise_shortcut.stats_filter),
-			[["Stakeholder Type Detail", "stakeholder_type", "=", "Enterprise"]],
+			[["Stakeholder Role Detail", "stakeholder_role", "=", "Enterprise"]],
 		)
 		partner_shortcut = next(row for row in doc.shortcuts if row.label == "Partners")
 		self.assertEqual(partner_shortcut.type, "DocType")
@@ -93,7 +93,7 @@ class TestOperoWebsiteWorkspace(FrappeTestCase):
 		self.assertEqual(partner_shortcut.doc_view, "List")
 		self.assertEqual(
 			json.loads(partner_shortcut.stats_filter),
-			[["Stakeholder Type Detail", "stakeholder_type", "=", "Partner"]],
+			[["Stakeholder Role Detail", "stakeholder_role", "=", "Partner"]],
 		)
 		self.assertEqual(enquiries.link_to, "Communication")
 		self.assertEqual(enquiries.doc_view, "List")

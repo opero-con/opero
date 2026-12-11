@@ -15,7 +15,8 @@
   "stakeholder_name",
   "short_name",
   "stakeholder_kind",
-  "stakeholder_types",
+  "stakeholder_type",
+  "stakeholder_roles",
   "wash_category",
   "column_break_4",
   "status",
@@ -75,12 +76,21 @@
    "reqd": 1
   },
   {
-   "fieldname": "stakeholder_types",
+   "fieldname": "stakeholder_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Type",
+   "options": "Stakeholder Type",
+   "search_index": 1,
+   "description": "What the stakeholder is, such as a utility or a regulator."
+  },
+  {
+   "fieldname": "stakeholder_roles",
    "fieldtype": "Table MultiSelect",
    "in_list_view": 1,
-   "label": "Types",
-   "options": "Stakeholder Type Detail",
-   "reqd": 1
+   "label": "Roles",
+   "options": "Stakeholder Role Detail",
+   "description": "What the stakeholder is to Opero, such as an enterprise it supports or a partner."
   },
   {
    "fieldname": "wash_category",
@@ -104,7 +114,7 @@
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Identified\nOnboarded\nActive Support\nGraduated\nDormant",
-   "depends_on": "eval:(doc.stakeholder_types || []).some((row) => row.stakeholder_type === \"Enterprise\")",
+   "depends_on": "eval:(doc.stakeholder_roles || []).some((row) => row.stakeholder_role === \"Enterprise\")",
    "description": "Enterprise lifecycle."
   },
   {
@@ -188,7 +198,7 @@
    "fieldname": "website_tab",
    "fieldtype": "Tab Break",
    "label": "Website",
-   "depends_on": "eval:(doc.stakeholder_types || []).some((row) => [\"Enterprise\", \"Partner\"].includes(row.stakeholder_type))"
+   "depends_on": "eval:(doc.stakeholder_roles || []).some((row) => [\"Enterprise\", \"Partner\"].includes(row.stakeholder_role))"
   },
   {
    "description": "One row per website section the stakeholder's types give. Saving adds or removes rows.",
@@ -221,7 +231,7 @@
  "issingle": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-12-11 20:00:00.000000",
+ "modified": "2026-12-11 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Opero",
  "name": "Stakeholder",

@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class StakeholderTypeDetail(Document):
+class StakeholderRoleDetail(Document):
 	pass

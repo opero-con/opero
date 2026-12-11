@@ -12,7 +12,7 @@ from opero.opero_site.utils import optional_url, slugify
 
 ENTERPRISE = "Enterprise"
 PARTNER = "Partner"
-# Website section -> (stakeholder type that lists it, content folder). ADR-0023.
+# Website section -> (stakeholder role that lists it, content folder). ADR-0023, ADR-0024.
 WEBSITE_SECTIONS = {
 	"Enterprises": (ENTERPRISE, "content/enterprises/"),
 	"Partners": (PARTNER, "content/partners/"),
@@ -76,7 +76,7 @@ def get_listings(filters: dict | None = None) -> list[dict]:
 class Stakeholder(Document):
 	@property
 	def is_enterprise(self) -> bool:
-		return any(row.stakeholder_type == ENTERPRISE for row in self.stakeholder_types)
+		return ENTERPRISE in self.role_names
 
 	def onload(self):
 		load_address_and_contact(self)
@@ -102,27 +102,26 @@ class Stakeholder(Document):
 		self.apply_listing_statuses()
 
 	@property
+	def role_names(self) -> set[str]:
+		return {row.stakeholder_role for row in self.stakeholder_roles}
+
+	@property
 	def website_sections(self) -> list[str]:
-		"""Sections this stakeholder's types list it in."""
-		types = {row.stakeholder_type for row in self.stakeholder_types}
-		return [
-			section
-			for section, (stakeholder_type, _folder) in WEBSITE_SECTIONS.items()
-			if stakeholder_type in types
-		]
+		"""Sections this stakeholder's roles list it in."""
+		return [section for section, (role, _folder) in WEBSITE_SECTIONS.items() if role in self.role_names]
 
 	def get_listing(self, section: str):
 		return next((row for row in self.website_listings if row.section == section), None)
 
 	def sync_website_listings(self):
-		"""One listing per section the types give; a live listing keeps its type until it is taken down."""
+		"""One listing per section the roles give; a live listing keeps its role until it is taken down."""
 		wanted = self.website_sections
 		for listing in list(self.website_listings):
 			if listing.section in wanted:
 				continue
 			if listing.website_status in LIVE:
 				frappe.throw(
-					_("Unpublish this stakeholder from {0} and deploy before removing the {1} type.").format(
+					_("Unpublish this stakeholder from {0} and deploy before removing the {1} role.").format(
 						_(listing.section), _(WEBSITE_SECTIONS[listing.section][0])
 					)
 				)

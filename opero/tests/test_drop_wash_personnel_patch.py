@@ -18,7 +18,7 @@ class TestDropWashPersonnel(FrappeTestCase):
 			{
 				"doctype": "Stakeholder",
 				"stakeholder_name": "Roster Link Test " + frappe.generate_hash(length=6),
-				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_roles": [{"stakeholder_role": "Enterprise"}],
 			}
 		).insert(ignore_permissions=True)
 		contact = frappe.get_doc(
