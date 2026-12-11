@@ -49,7 +49,7 @@ class TestOperoWebsiteWorkspace(FrappeTestCase):
 				"Our Work": "Our Work",
 				"Partners": "Partner",
 				"Team": "Employee",
-				"Enterprises": "Enterprise",
+				"Enterprises": "Stakeholder",
 				"Publications": "Publication",
 				"Privacy policy": "Privacy policy",
 				"Deploy Center": "Deploy Center",
@@ -78,10 +78,10 @@ class TestOperoWebsiteWorkspace(FrappeTestCase):
 		team = next(row for row in doc.shortcuts if row.label == "Team")
 		enterprises = next(row for row in doc.links if row.label == "Enterprises")
 		self.assertEqual(enterprises.link_type, "DocType")
-		self.assertEqual(enterprises.link_to, "Enterprise")
+		self.assertEqual(enterprises.link_to, "Stakeholder")
 		enterprise_shortcut = next(row for row in doc.shortcuts if row.label == "Enterprises")
 		self.assertEqual(enterprise_shortcut.type, "DocType")
-		self.assertEqual(enterprise_shortcut.link_to, "Enterprise")
+		self.assertEqual(enterprise_shortcut.link_to, "Stakeholder")
 		self.assertEqual(enterprise_shortcut.doc_view, "List")
 		self.assertEqual(json.loads(enterprise_shortcut.stats_filter), {"show_on_website": 1})
 		partner_shortcut = next(row for row in doc.shortcuts if row.label == "Partners")
@@ -119,7 +119,7 @@ class TestOperoWebsiteWorkspace(FrappeTestCase):
 			"Impact",
 			"Our Work",
 			"Partner",
-			"Enterprise",
+			"Stakeholder",
 			"Publication",
 			"Privacy policy",
 			"Deploy Center",
@@ -140,17 +140,17 @@ class TestOperoWebsiteWorkspace(FrappeTestCase):
 		self.assertTrue(frappe.get_meta("Publication").has_field("show_on_website"))
 		self.assertTrue(frappe.get_meta("Employee").has_field("show_on_website"))
 		self.assertTrue(frappe.get_meta("Employee").has_field("website_status"))
-		self.assertTrue(frappe.get_meta("Enterprise").has_field("show_on_website"))
+		self.assertTrue(frappe.get_meta("Stakeholder").has_field("show_on_website"))
 		self.assertTrue(frappe.get_meta("Partner").has_field("show_on_website"))
 		self.assertTrue(frappe.get_meta("Partner").has_field("website_status"))
 		self.assertFalse(frappe.get_meta("Partner").istable)
-		self.assertTrue(frappe.get_meta("Enterprise").has_field("website_status"))
+		self.assertTrue(frappe.get_meta("Stakeholder").has_field("website_status"))
 		self.assertEqual(
-			frappe.get_meta("Enterprise").get_field("status").options.split("\n"),
+			frappe.get_meta("Stakeholder").get_field("status").options.split("\n"),
 			["Identified", "Onboarded", "Active Support", "Graduated", "Dormant"],
 		)
 		self.assertEqual(
-			frappe.get_meta("Enterprise").get_field("website_status").options.split("\n"),
+			frappe.get_meta("Stakeholder").get_field("website_status").options.split("\n"),
 			["Draft", "To publish", "To update", "Published", "To unpublish"],
 		)
 

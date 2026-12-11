@@ -79,7 +79,7 @@ doctype_js = {
 	"Actual Spend": "public/js/custom/actual_spend.js",
 	"Cash Advance-Reimbursable Form": "public/js/custom/cash_advance_reimbursable_form.js",
 	"Consultant Task Order": "public/js/custom/consultant_task_order.js",
-	"Enterprise": "public/js/custom/enterprise.js",
+	"Stakeholder": "public/js/custom/stakeholder.js",
 	"Item": "public/js/custom/item.js",
 	"Leave Application": "public/js/custom/leave_application.js",
 	"Material Request": "public/js/custom/material_request.js",
@@ -308,7 +308,7 @@ doc_events = {
 		"on_update": "opero.opero_site.publish.notify_pending_website_changes",
 		"on_trash": "opero.opero_site.publish.notify_pending_website_changes",
 	},
-	"Enterprise": {
+	"Stakeholder": {
 		"after_insert": "opero.opero_site.publish.notify_pending_website_changes",
 		"on_update": "opero.opero_site.publish.notify_pending_website_changes",
 		"on_trash": "opero.opero_site.publish.notify_pending_website_changes",

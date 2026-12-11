@@ -374,7 +374,7 @@ class TestOperoSiteLoad(FrappeTestCase):
 		frappe.db.delete("Topic", {"parenttype": "Publication"})
 		frappe.db.delete("Publication")
 		clear_website_test_employees()
-		frappe.db.delete("Enterprise")
+		frappe.db.delete("Stakeholder")
 		frappe.db.delete("Partner")
 
 	def test_parse_frontmatter_and_slug_from_path(self):
@@ -619,8 +619,9 @@ active: false
 	def test_load_enterprise_matches_existing_by_name_and_attaches_logo(self):
 		existing = frappe.get_doc(
 			{
-				"doctype": "Enterprise",
-				"enterprise_name": "Gasia Poa",
+				"doctype": "Stakeholder",
+				"stakeholder_types": [{"stakeholder_type": "Enterprise"}],
+				"stakeholder_name": "Gasia Poa",
 				"status": "Onboarded",
 			}
 		).insert(ignore_permissions=True)
@@ -659,7 +660,7 @@ logo: /media/enterprises/gasia-poa.png
 		self.assertTrue(existing.show_on_website)
 		self.assertEqual(existing.sort_order, 10)
 		self.assertTrue(existing.logo.startswith("/files/") or existing.logo.startswith("/private/files/"))
-		self.assertEqual(frappe.db.count("Enterprise", {"enterprise_name": "Gasia Poa"}), 1)
+		self.assertEqual(frappe.db.count("Stakeholder", {"stakeholder_name": "Gasia Poa"}), 1)
 		files = {
 			"content/enterprises/gasia-poa.md": """---
 name: Gasia Poa
@@ -671,7 +672,7 @@ logo: /media/enterprises/gasia-poa.png
 		}
 		modified = existing.modified
 		attachment_count = frappe.db.count(
-			"File", {"attached_to_doctype": "Enterprise", "attached_to_name": existing.name}
+			"File", {"attached_to_doctype": "Stakeholder", "attached_to_name": existing.name}
 		)
 		for _ in range(2):
 			self.assertEqual(load_files(files, repo=_Repo())["enterprises"], 0)
@@ -679,7 +680,7 @@ logo: /media/enterprises/gasia-poa.png
 			self.assertEqual(existing.modified, modified)
 			self.assertEqual(
 				frappe.db.count(
-					"File", {"attached_to_doctype": "Enterprise", "attached_to_name": existing.name}
+					"File", {"attached_to_doctype": "Stakeholder", "attached_to_name": existing.name}
 				),
 				attachment_count,
 			)

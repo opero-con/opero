@@ -12,6 +12,7 @@ opero.patches.v0_4.rename_task_time_allocation_to_task_time_budget
 opero.patches.v0_4.rename_task_allocation_to_monthly_time_allocation
 opero.patches.v0_4.rename_consultant_task_to_consultant_task_order
 opero.patches.v0_4.add_time_allocation_manager_role
+opero.patches.v0_4.rename_enterprise_to_stakeholder
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated

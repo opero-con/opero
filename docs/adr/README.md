@@ -31,3 +31,4 @@ that the commit message already explains.
 | [0019](0019-project-rate-factors.md) | The project owns its rate factor, and costing is a project setting | Accepted; rows without a rate factor superseded by ADR-0020 |
 | [0020](0020-rate-factor-on-every-time-log.md) | Every time log has its project's rate factor; Track costs only decides the warning | Accepted |
 | [0021](0021-hours-planning-on-the-task-grid.md) | Hours are planned on the Task grid, and monthly allocations are edited in place | Accepted |
+| [0022](0022-stakeholders.md) | Stakeholder records every organization and individual Opero works with | Accepted |

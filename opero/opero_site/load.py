@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import cint, cstr, getdate
 from frappe.utils.file_manager import save_file
 
+from opero.opero.doctype.stakeholder.stakeholder import ENTERPRISE, enterprise_content_slug
 from opero.opero_site.body_html import body_sections_to_html, paragraphs_to_html
 from opero.opero_site.cover_focal_point import CONTAIN, COVER
 from opero.opero_site.github import ContentRepo, GithubError
@@ -216,8 +217,10 @@ def apply_enterprise(doc, data: dict, slug: str):
 	active = data.get("active")
 	# Keep an existing CRM name; only fill when creating or blank.
 	incoming = _text(data.get("name")) or slug
-	if not _text(doc.enterprise_name):
-		doc.enterprise_name = incoming
+	if not _text(doc.stakeholder_name):
+		doc.stakeholder_name = incoming
+	if not doc.is_enterprise:
+		doc.append("stakeholder_types", {"stakeholder_type": ENTERPRISE})
 	doc.sort_order = cint(data.get("order"))
 	if active is False:
 		doc.website_status = DRAFT
@@ -228,12 +231,10 @@ def apply_enterprise(doc, data: dict, slug: str):
 
 
 def find_enterprise(slug: str, display_name: str = "") -> str | None:
-	"""Match content to Cubenet Enterprise by derived slug or case-insensitive name."""
-	from opero.opero.doctype.enterprise.enterprise import enterprise_content_slug
-
+	"""Match content to a Cubenet Stakeholder by derived slug or case-insensitive name."""
 	display = _text(display_name)
-	for row in frappe.get_all("Enterprise", fields=["name", "enterprise_name"]):
-		ename = _text(row.enterprise_name)
+	for row in frappe.get_all("Stakeholder", fields=["name", "stakeholder_name"]):
+		ename = _text(row.stakeholder_name)
 		if not ename:
 			continue
 		if enterprise_content_slug(ename) == slug:
@@ -402,15 +403,11 @@ def attach_content_image(doc, field: str, logo_path: str, repo: ContentRepo | No
 	return previous != _text(doc.get(field))
 
 
-def _enterprise_name_for_slug(slug: str) -> str | None:
-	return find_enterprise(slug)
-
-
 def matches_website(doc, path: str, text: str) -> bool:
 	if doc.is_new():
 		return False
 	planned = doc.to_site_frontmatter()
-	if doc.doctype in ("Enterprise", "Partner"):
+	if doc.doctype in ("Stakeholder", "Partner"):
 		incoming_logo = _text(parse_frontmatter(text).get("logo"))
 		if incoming_logo.lstrip("/").startswith("media/") and planned.get("logo"):
 			if local_portrait_attachment(doc, os.path.basename(incoming_logo)) == planned["logo"]:
@@ -541,9 +538,9 @@ def load_files(files: dict[str, str], repo: ContentRepo | None = None) -> dict[s
 				data = parse_frontmatter(text)
 				name = find_enterprise(slug, _text(data.get("name")))
 				if name:
-					doc = frappe.get_doc("Enterprise", name)
+					doc = frappe.get_doc("Stakeholder", name)
 				else:
-					doc = frappe.new_doc("Enterprise")
+					doc = frappe.new_doc("Stakeholder")
 				if matches_website(doc, path, text):
 					continue
 				apply_enterprise(doc, data, slug)

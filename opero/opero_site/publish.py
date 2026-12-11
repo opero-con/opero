@@ -7,7 +7,11 @@ import frappe
 from frappe import _
 from frappe.utils import escape_html, now_datetime
 
-from opero.opero.doctype.enterprise.enterprise import enterprise_content_slug
+from opero.opero.doctype.stakeholder.stakeholder import (
+	enterprise_content_slug,
+	get_enterprise_names,
+	is_enterprise,
+)
 from opero.opero_site.cover_focal_point import fill_missing_cover_framing
 from opero.opero_site.doctype.partner.partner import partner_content_slug
 from opero.opero_site.github import ContentRepo, GithubError, changed_files, deleted_managed_files
@@ -47,7 +51,7 @@ DEPLOY_LOG_FIELDS = (
 	"build_url",
 	"failure_reason",
 )
-CONTENT_DOCTYPES = ("Publication", "Employee", "Enterprise", "Partner")
+CONTENT_DOCTYPES = ("Publication", "Employee", "Stakeholder", "Partner")
 CONTENT_SINGLES = ("Home Page", "Privacy policy", "Site Settings")
 SITE_CONTENT_DOCTYPES = CONTENT_DOCTYPES + CONTENT_SINGLES
 PENDING_EVENT = "opero_site_pending"
@@ -64,8 +68,10 @@ def content_path_for(doc) -> str | None:
 	fixed = CONTENT_PATHS.get(doc.doctype)
 	if fixed:
 		return fixed
-	if doc.doctype == "Enterprise":
-		slug = enterprise_content_slug(getattr(doc, "enterprise_name", None) or "")
+	if doc.doctype == "Stakeholder":
+		if not is_enterprise(doc):
+			return None
+		slug = enterprise_content_slug(getattr(doc, "stakeholder_name", None) or "")
 		return f"content/enterprises/{slug}.md" if slug else None
 	if doc.doctype == "Partner":
 		slug = partner_content_slug(getattr(doc, "partner_name", None) or "")
@@ -84,7 +90,7 @@ _FIXED_PATH_LABELS = {path: (doctype, "Site pages") for doctype, path in CONTENT
 _CONTENT_PATH_GROUPS = (
 	("content/publications/", "Publication", "Publications"),
 	("content/team/", "Employee", "Team"),
-	("content/enterprises/", "Enterprise", "Enterprises"),
+	("content/enterprises/", "Stakeholder", "Enterprises"),
 	("content/partners/", "Partner", "Partners"),
 )
 
@@ -98,9 +104,11 @@ def _prettify_slug(slug: str) -> str:
 
 
 def _live_enterprise(slug: str) -> tuple[str, str] | None:
-	for row in frappe.get_all("Enterprise", fields=["name", "enterprise_name"]):
-		if enterprise_content_slug(row.enterprise_name) == slug:
-			return row.enterprise_name, row.name
+	for row in frappe.get_all(
+		"Stakeholder", filters={"name": ["in", get_enterprise_names()]}, fields=["name", "stakeholder_name"]
+	):
+		if enterprise_content_slug(row.stakeholder_name) == slug:
+			return row.stakeholder_name, row.name
 	return None
 
 
@@ -132,7 +140,7 @@ def content_label_for(path: str) -> dict:
 		if not path.startswith(prefix):
 			continue
 		slug = _slug_from_path(path)
-		if doctype == "Enterprise":
+		if doctype == "Stakeholder":
 			found = _live_enterprise(slug)
 			title, docname = found if found else (None, None)
 		elif doctype == "Employee":
@@ -198,7 +206,7 @@ def pending_push_for_doc(doc, *, deleted: bool = False) -> list[dict]:
 			entries.append(rename)
 		elif (
 			renamed
-			and doc.doctype in ("Employee", "Enterprise", "Partner")
+			and doc.doctype in ("Employee", "Stakeholder", "Partner")
 			and (is_on_site(previous) or is_to_unpublish(previous))
 		):
 			entries.append(rename)
@@ -224,7 +232,7 @@ def pending_push_for_doc(doc, *, deleted: bool = False) -> list[dict]:
 			entries.append({"path": path, "action": "delete"})
 		return _unique_pending(entries)
 
-	if doc.doctype in ("Employee", "Enterprise", "Partner"):
+	if doc.doctype in ("Employee", "Stakeholder", "Partner"):
 		if is_on_site(doc) or is_to_unpublish(doc):
 			entries.append({"path": path, "action": "update"})
 		return _unique_pending(entries)
@@ -289,8 +297,8 @@ def pending_from_status() -> list[dict]:
 	entries: list[dict] = []
 	for doctype in CONTENT_DOCTYPES:
 		status_field = publish_status_field(doctype)
-		if doctype == "Enterprise":
-			fields = [status_field, "enterprise_name"]
+		if doctype == "Stakeholder":
+			fields = [status_field, "name", "stakeholder_name"]
 		elif doctype == "Partner":
 			fields = [status_field, "partner_name"]
 		else:
@@ -421,8 +429,8 @@ def collect_content_plan() -> tuple[list[tuple[str, str]], list[str]]:
 	for name in frappe.get_all("Employee", pluck="name", filters={"slug": ["is", "set"]}):
 		doc = frappe.get_doc("Employee", name)
 		consider(f"content/team/{doc.slug}.md", doc, True, hide_when_unpublished=True)
-	for name in frappe.get_all("Enterprise", pluck="name"):
-		doc = frappe.get_doc("Enterprise", name)
+	for name in get_enterprise_names():
+		doc = frappe.get_doc("Stakeholder", name)
 		path = content_path_for(doc)
 		if not path:
 			continue

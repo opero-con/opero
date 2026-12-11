@@ -16,7 +16,7 @@ def partner_content_slug(partner_name: str) -> str:
 
 
 def make_partner_name() -> str:
-	"""P + five random digits, matching the standalone Enterprise ID pattern."""
+	"""P + five random digits, matching the Stakeholder ID pattern."""
 	for _attempt in range(50):
 		name = f"P{randbelow(100_000):05d}"
 		if not frappe.db.exists("Partner", name):

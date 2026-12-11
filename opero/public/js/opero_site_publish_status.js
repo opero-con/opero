@@ -1,11 +1,11 @@
-const OPTIONAL_SITE_DOCTYPES = ["Publication", "Employee", "Enterprise", "Partner"];
+const OPTIONAL_SITE_DOCTYPES = ["Publication", "Employee", "Stakeholder", "Partner"];
 const ALWAYS_ON_SITE_DOCTYPES = ["Home Page", "Privacy policy", "Site Settings"];
 const HOME_PAGE_SECTION_DOCTYPES = ["Hero", "About", "Our Work", "Impact"];
 const SITE_CONTENT_DOCTYPES = OPTIONAL_SITE_DOCTYPES.concat(ALWAYS_ON_SITE_DOCTYPES);
-// Enterprise CRM Status stays on the Details tab; do not drive the form/list indicator.
-const INDICATOR_SITE_DOCTYPES = SITE_CONTENT_DOCTYPES.filter((name) => name !== "Enterprise");
+// Stakeholder lifecycle Status stays on the Details tab; do not drive the form/list indicator.
+const INDICATOR_SITE_DOCTYPES = SITE_CONTENT_DOCTYPES.filter((name) => name !== "Stakeholder");
 const PUBLISH_STATUS_FIELD = {
-	Enterprise: "website_status",
+	Stakeholder: "website_status",
 	Employee: "website_status",
 	Partner: "website_status",
 };
