@@ -5,6 +5,7 @@
 ### Changed
 
 - The Monthly Time Allocation summary is headed Monthly allocation and has a row for the task's whole budget, labelled with the task name, and a row for the person's month across all tasks, by first name ("All Mara's tasks in Dec 2026"), with Budget, Allocated (including this allocation) and Left columns and a unit on each figure ("16 h"); an overrun reads "2 h over" in red
+- The Monthly Time Allocation form opens with Personnel and Task side by side, Project fetched under Task, Month, Year and Hours on one line and a shorter Deliverables box with the hint "What these hours deliver"; Company is hidden. The page title reads "Personnel · Task · Dec 2026"
 
 ### Fixed
 

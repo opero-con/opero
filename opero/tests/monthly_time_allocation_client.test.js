@@ -9,7 +9,9 @@ function loadForm(capacity) {
 	let events;
 	let html = "";
 	let visible = false;
+	let title = "";
 	let sectionTitle = "";
+	const hidden = new Set();
 	let sections = 0;
 	let calls = 0;
 	const pending = [];
@@ -76,6 +78,15 @@ function loadForm(capacity) {
 			docstatus: 0,
 		},
 		is_new: () => true,
+		page: {
+			set_title(value) {
+				title = value;
+			},
+		},
+		toggle_display(fieldname, show) {
+			if (show) hidden.delete(fieldname);
+			else hidden.add(fieldname);
+		},
 		dashboard: {
 			parent: { find: () => content },
 			add_section(_, value) {
@@ -94,7 +105,9 @@ function loadForm(capacity) {
 		pending,
 		html: () => html,
 		visible: () => visible,
+		title: () => title,
 		sectionTitle: () => sectionTitle,
+		hidden,
 		sections: () => sections,
 		calls: () => calls,
 	};
@@ -136,14 +149,23 @@ test("editing hours updates the existing table without another request", async (
 	assert.match(form.html(), /31\.3 h/);
 });
 
-test("personnel names update the month row without another capacity request", async () => {
+test("the heading names the person, task and month without another capacity request", async () => {
 	const form = loadForm(capacity);
+	form.frm.is_new = () => false;
+	form.context.frappe.utils.get_link_title = (_, name) => (name === "TASK-1" ? "Design" : null);
 	await form.events.employee(form.frm);
 	form.frm.doc.personnel_name = "Patrick Willy";
 	form.events.personnel_name(form.frm);
+	assert.equal(form.title(), "Patrick Willy · Design · Oct 2026");
 	assert.match(form.html(), /All Patrick's tasks in Oct 2026/);
 	assert.equal(form.calls(), 1);
 	assert.equal(form.sections(), 1);
+});
+
+test("the form hides Company", async () => {
+	const form = loadForm(capacity);
+	await form.events.refresh(form.frm);
+	assert.equal(form.hidden.has("company"), true);
 });
 
 test("an older response cannot overwrite a changed month", async () => {
