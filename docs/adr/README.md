@@ -30,7 +30,8 @@ that the commit message already explains.
 | [0018](0018-hours-budgets.md) | Hours budgets are baselined, revised by approval, and enforced at every level | Accepted; phase 1 applied; Move hours superseded by ADR-0021 |
 | [0019](0019-project-rate-factors.md) | The project owns its rate factor, and costing is a project setting | Accepted; rows without a rate factor superseded by ADR-0020 |
 | [0020](0020-rate-factor-on-every-time-log.md) | Every time log has its project's rate factor; Track costs only decides the warning | Accepted |
-| [0021](0021-hours-planning-on-the-task-grid.md) | Hours are planned on the Task grid, and monthly allocations are edited in place | Accepted |
+| [0021](0021-hours-planning-on-the-task-grid.md) | Hours are planned on the Task grid, and monthly allocations are edited in place | Accepted; month lock after the timesheet cutoff superseded by ADR-0025 |
 | [0022](0022-stakeholders.md) | Stakeholder records every organization and individual Opero works with | Accepted; Enterprise-only publishing and one Publish per stakeholder superseded by ADR-0023; several types per stakeholder superseded by ADR-0024 |
 | [0023](0023-stakeholder-website-sections.md) | Partner is a stakeholder type, and each website section is published on its own | Accepted; sections keyed on types superseded by ADR-0024 |
 | [0024](0024-stakeholder-type-and-roles.md) | A stakeholder has one type, for what it is, and roles, for what it is to Opero | Accepted |
+| [0025](0025-allocations-ignore-timesheet-cutoff.md) | Monthly allocations stay open after the timesheet cutoff | Accepted |

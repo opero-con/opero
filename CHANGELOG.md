@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A month's allocations no longer lock after its timesheet cutoff (the 3rd of the next month). Project managers can change or delete any month's allocation, so a timesheet submitted on time but over its month's allocation can be covered and approved. The cutoff still applies to submitting timesheets, which after it only the Time Allocation Manager can do
+
 ## 0.3.25 — 2026-12-12
 
 ### Added
