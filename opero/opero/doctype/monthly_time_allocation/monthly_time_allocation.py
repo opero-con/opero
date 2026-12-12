@@ -17,7 +17,6 @@ from frappe.utils import (
 	today,
 )
 
-from opero.events.timesheet import CUTOFF_BYPASS_ROLE, get_submission_cutoff
 from opero.opero.report.weekly_hours.weekly_hours import WeeklyHours
 
 HOURS_TOLERANCE = 0.000001
@@ -32,7 +31,6 @@ class MonthlyTimeAllocation(Document):
 		self.month_start = get_month_start(self.month, self.year)
 		self.project = frappe.db.get_value("Task", self.task, "project")
 		self.validate_one_per_month()
-		self.validate_month_open()
 		self.validate_budget_row()
 		self.validate_within_budget()
 		self.validate_timesheets_stay_covered(flt(self.hours), self.previous_hours)
@@ -42,18 +40,16 @@ class MonthlyTimeAllocation(Document):
 		self.update_totals()
 
 	def on_trash(self):
-		self.validate_month_open()
 		self.validate_timesheets_stay_covered(0, flt(self.hours))
 
 	def after_delete(self):
 		self.update_totals()
 
 	def free_unused_hours(self):
-		"""Lower a past month to the hours submitted on timesheets, even when the month is locked."""
+		"""Lower a past month to the hours submitted on timesheets."""
 		if getdate(self.month_start) >= get_first_day(today()):
 			frappe.throw(_("Only past months can be freed; {0} is still open.").format(self.month_label))
 		self.hours = self.submitted_hours
-		self.flags.free_unused_hours = True
 		self.save()
 
 	def update_totals(self):
@@ -76,18 +72,6 @@ class MonthlyTimeAllocation(Document):
 					get_link_to_form("Monthly Time Allocation", other[0].name),
 				),
 				title=_("Month already allocated"),
-			)
-
-	def validate_month_open(self):
-		if self.flags.free_unused_hours or CUTOFF_BYPASS_ROLE in frappe.get_roles():
-			return
-		cutoff = get_submission_cutoff(self.month_start)
-		if getdate(today()) > cutoff:
-			frappe.throw(
-				_("{0} closed on {1}, when its timesheets were due. Ask a {2} to change it.").format(
-					self.month_label, cutoff.strftime("%d %b %Y"), _(CUTOFF_BYPASS_ROLE)
-				),
-				title=_("Month closed"),
 			)
 
 	def validate_timesheets_stay_covered(self, hours, previous):

@@ -451,31 +451,27 @@ class TestMonthlyTimeAllocation(FrappeTestCase):
 		allocation.hours = 6
 		allocation.save()
 
-	def test_month_locks_after_its_timesheet_cutoff_except_for_the_manager(self):
+	def test_past_months_stay_editable_after_the_timesheet_cutoff(self):
 		allocation = self._allocate("2026-01-01", 10)
+		roles = [role for role in frappe.get_roles() if role != "Time Allocation Manager"]
+		with (
+			patch.object(monthly_time_allocation, "today", return_value="2026-03-01"),
+			patch.object(frappe, "get_roles", return_value=roles),
+		):
+			allocation.hours = 12
+			allocation.save()
+			allocation.delete()
+		self.assertFalse(frappe.db.exists("Monthly Time Allocation", allocation.name))
 
-		def check(day, role):
-			with (
-				patch.object(monthly_time_allocation, "today", return_value=day),
-				patch.object(frappe, "get_roles", return_value=[role]),
-			):
-				allocation.validate_month_open()
-
-		check("2026-02-03", "Projects Manager")
-		with self.assertRaisesRegex(frappe.ValidationError, "closed on 03 Feb 2026"):
-			check("2026-02-04", "Projects Manager")
-		check("2026-02-04", "Time Allocation Manager")
-
-	def test_unused_past_months_are_listed_and_freed_even_when_locked(self):
+	def test_unused_past_months_are_listed_and_freed(self):
 		october = self._allocate("2026-10-01", 17)
 		self._allocate("2026-12-01", 40)
 		self._submit_timesheet("2026-10-14", 14)
 		with patch.object(monthly_time_allocation, "today", return_value="2026-12-09"):
 			unused = monthly_time_allocation.get_unused_months(self.task, self.employee)
 			self.assertEqual([(row.name, row.used, row.unused) for row in unused], [(october.name, 14, 3)])
-			with patch.object(monthly_time_allocation, "CUTOFF_BYPASS_ROLE", "No such role"):
-				october.reload()
-				october.free_unused_hours()
+			october.reload()
+			october.free_unused_hours()
 		self.assertEqual(frappe.db.get_value("Monthly Time Allocation", october.name, "hours"), 14)
 		self.assertEqual(self._totals(), 54)
 
