@@ -21,6 +21,25 @@ frappe.ui.form.on("Timesheet", {
 	},
 });
 
+// --- PM under Project ---
+frappe.ui.form.on("Timesheet", {
+	refresh: show_project_manager,
+	parent_project: show_project_manager,
+	custom_pm_name: show_project_manager,
+});
+
+function show_project_manager(frm) {
+	const { parent_project, custom_pm_name } = frm.doc;
+	let line = "";
+	if (parent_project && custom_pm_name) {
+		line = __("PM: {0}", [frappe.utils.escape_html(custom_pm_name)]);
+	} else if (parent_project && custom_pm_name !== undefined) {
+		// Undefined until the name is fetched from the project; blank when the project has no PM.
+		line = __("No PM set");
+	}
+	frm.get_field("parent_project").set_description(line);
+}
+
 // --- Auto Height Note: TS ---
 frappe.ui.form.on("Timesheet", {
 	onload: function (frm) {

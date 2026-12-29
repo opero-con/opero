@@ -78,6 +78,7 @@ function loadForm(
 	const buttons = new Map();
 	const hiddenFields = new Set();
 	const displays = {};
+	const descriptions = {};
 	const frm = {
 		doc: { name: "TS-1", docstatus: 0, time_logs: [] },
 		dashboard: {
@@ -97,7 +98,10 @@ function loadForm(
 			if (show) hiddenFields.delete(fieldname);
 			else hiddenFields.add(fieldname);
 		},
-		get_field: (fieldname) => ({ disp_area: (displays[fieldname] ??= { textContent: "" }) }),
+		get_field: (fieldname) => ({
+			disp_area: (displays[fieldname] ??= { textContent: "" }),
+			set_description: (text) => (descriptions[fieldname] = text),
+		}),
 		fields_dict: {
 			time_logs: {
 				grid: {
@@ -121,6 +125,7 @@ function loadForm(
 		buttons,
 		hiddenFields,
 		displays,
+		descriptions,
 		dashboardSections,
 		frappe,
 		alerts,
@@ -156,6 +161,32 @@ test("Timesheet hides report-only and unused fields on the form", async () => {
 	assert.equal(hiddenFields.has("salary_slip"), true);
 	assert.equal(hiddenFields.has("total_hours"), true);
 	assert.equal(linksAreaHidden(), true);
+});
+
+test("the Project field names the project manager underneath", async () => {
+	const { handlers, frm, descriptions } = loadForm();
+	const trigger = async (event) => {
+		for (const { doctype, events } of handlers)
+			if (doctype === "Timesheet" && events[event]) await events[event](frm);
+	};
+	await trigger("refresh");
+	assert.equal(descriptions.parent_project, "");
+
+	frm.doc.parent_project = "PROJ-1";
+	await trigger("parent_project");
+	assert.equal(descriptions.parent_project, "", "the name is not fetched yet");
+
+	frm.doc.custom_pm_name = "Jane Doe";
+	await trigger("custom_pm_name");
+	assert.equal(descriptions.parent_project, "PM: Jane Doe");
+
+	frm.doc.custom_pm_name = "";
+	await trigger("custom_pm_name");
+	assert.equal(descriptions.parent_project, "No PM set");
+
+	frm.doc.parent_project = "";
+	await trigger("parent_project");
+	assert.equal(descriptions.parent_project, "");
 });
 
 test("selecting a task starts empty Notes with its subject", async () => {
