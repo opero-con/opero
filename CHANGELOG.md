@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Consultants can open the Consultant Task Orders raised for them without each order being shared with them. Access is read-only. Each consultant needs a User Permission for their own Employee record that applies to Consultant Task Order; a user with the Employee role and no such permission can read every order
+
 ## 0.3.26 — 2026-12-12
 
 ### Changed
