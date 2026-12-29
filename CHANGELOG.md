@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Timesheets name the project manager under the Project field, such as "PM: Jane Doe", or say "No PM set" when the project has none
+
 ## 0.3.27 — 2026-12-29
 
 ### Changed
