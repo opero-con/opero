@@ -170,20 +170,23 @@ which ERPNext also embeds in every Account and Cost Center name and marks
 
 ## Numbering
 
-Documents carry their entity's abbreviation, and each entity keeps its own
+These documents carry their entity's abbreviation, and each entity keeps its own
 counter:
 
 | DocType | Example |
 |---|---|
 | Budget Line | `<ABBR>-1.1-Personnel` |
 | Cash Advance-Reimbursable Form | `<ABBR>-CA-2632-0001` |
-| Consultant Task Order | `<ABBR>-CT-2608-0001` |
 | Project Budget | `<ABBR>-PROJ-0002/2026/01` |
 
 Existing documents keep the names they already have; only new ones are prefixed.
 
 Budget Line needs this most: a budget code such as `1.1 Personnel` is only unique
 inside one entity, and both entities can run one.
+
+Consultant Task Orders share one counter across entities, restarted each month:
+`CT-270101` is the first order of January 2027. The Company field shows whose order
+it is.
 
 A document saved before its project is known falls back to the DocType's own
 `autoname`, so nothing fails for want of an entity.
