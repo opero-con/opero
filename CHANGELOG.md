@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- New Consultant Task Orders have shorter numbers, such as CT-270101 for the first order of January 2027. The counter restarts each month and is shared by all companies; the Company field shows whose order it is. Existing orders keep their numbers
+
 ## 0.3.26 — 2026-12-12
 
 ### Changed

@@ -1,4 +1,8 @@
+from datetime import datetime
+from unittest.mock import patch
+
 import frappe
+from frappe.model.naming import make_autoname
 from frappe.tests.utils import FrappeTestCase
 
 from opero.patches.v0_4 import show_consultant_task_orders_on_task
@@ -26,6 +30,16 @@ class TestConsultantTaskOrder(FrappeTestCase):
 	def test_task_from_another_project_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			self._order(self.other_project).validate()
+
+	def test_numbers_restart_each_month(self):
+		path = frappe.get_app_path(
+			"opero", "opero", "doctype", "consultant_task_order", "consultant_task_order.json"
+		)
+		series = frappe.get_file_json(path)["autoname"]
+		with patch("erpnext.accounts.utils.now_datetime", return_value=datetime(2098, 1, 15)):
+			self.assertEqual([make_autoname(series), make_autoname(series)], ["CT-980101", "CT-980102"])
+		with patch("erpnext.accounts.utils.now_datetime", return_value=datetime(2098, 2, 15)):
+			self.assertEqual(make_autoname(series), "CT-980201")
 
 	def test_task_connections_list_the_orders_once(self):
 		show_consultant_task_orders_on_task.execute()
